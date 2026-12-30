@@ -9,6 +9,7 @@ import { currentPosition, distanceKm, reverseGeocode, searchPlaces } from '../ge
 import { useLiveRefresh } from '../hooks';
 import { C, F, R } from '../theme';
 import { naira, km, isOnSiteService, MECHANIC_ISSUES, VULCANIZER_ISSUES, PROBLEM, PROBLEM_ICON, SERVICE, SERVICE_ICON, SERVICE_SUB, STATUS, statusLabel, TRUCK, TRUCK_ICON, VEHICLE, VEHICLE_ICON, firstName, minutesLeft, etaMinutes } from '../format';
+import { SERVICE_IMAGE, VEHICLE_IMAGE } from '../media';
 import TowMap from '../components/TowMap';
 import PhotoPicker from '../components/PhotoPicker';
 import {
@@ -21,19 +22,13 @@ import { CUSTOMER_TABS, OPERATOR_TABS } from '../tabs';
 const FALLBACK_FROM = { car: 20000, suv: 25000, van_bus: 25000, truck: 80000, mechanic: 8000, vulcanizer: 4000 };
 const TRUCKS_FOR = { car: ['wheel_lift', 'flatbed'], suv: ['flatbed'], van_bus: ['flatbed'], truck: ['heavy_duty'] };
 const VEHICLE_NOTE = { car: 'Saloon, hatchback, coupé', suv: 'Jeeps, 4×4s and crossovers', van_bus: 'Hiace, Sienna, minibuses', truck: 'Lorries, tippers, tankers' };
-const VEHICLE_IMAGE = {
-  car: require('../../assets/vehicle-car.jpg'),
-  suv: require('../../assets/vehicle-suv.jpg'),
-  van_bus: require('../../assets/vehicle-van.jpg'),
-  truck: require('../../assets/vehicle-truck.jpg'),
-};
 const SEARCH_CATALOG = [
-  { key: 'mechanic', service: 'mechanic', vehicle: 'car', title: 'Mobile Mechanic', sub: 'Engine, battery, diagnostics & on-site breakdown repair', icon: 'mc:wrench-outline', keywords: 'mechanic repair engine battery breakdown car fix diagnostic alternator starter' },
-  { key: 'vulcanizer', service: 'vulcanizer', vehicle: 'car', title: 'Vulcanizer / Tyre Repair', sub: 'Flat tyre patching, spare wheel change, air & valve fix', icon: 'mc:tire', keywords: 'vulcanizer tyre tire flat puncture air pump wheel patch tube rim' },
-  { key: 'tow-car', service: 'tow', vehicle: 'car', title: 'Tow a Car', sub: 'Saloon, hatchback, coupé · Wheel-lift / Flatbed', icon: 'mc:car-side', keywords: 'tow car saloon sedan hatchback coupe wheel lift flatbed' },
-  { key: 'tow-suv', service: 'tow', vehicle: 'suv', title: 'Tow an SUV', sub: 'Jeeps, 4×4s and crossovers · Flatbed', icon: 'mc:car-estate', keywords: 'tow suv jeep 4x4 crossover flatbed' },
-  { key: 'tow-van', service: 'tow', vehicle: 'van_bus', title: 'Tow a Bus / Van', sub: 'Hiace, Sienna, minibuses · Flatbed', icon: 'mc:van-utility', keywords: 'tow bus van hiace sienna minibus flatbed' },
-  { key: 'tow-truck', service: 'tow', vehicle: 'truck', title: 'Tow a Truck', sub: 'Lorries, tippers, tankers · Heavy-duty', icon: 'mc:truck-outline', keywords: 'tow truck lorry tipper tanker heavy duty' },
+  { key: 'mechanic', service: 'mechanic', vehicle: 'car', image: SERVICE_IMAGE.mechanic, title: 'Mobile Mechanic', sub: 'Engine, battery, diagnostics & on-site breakdown repair', icon: 'mc:wrench-outline', keywords: 'mechanic repair engine battery breakdown car fix diagnostic alternator starter' },
+  { key: 'vulcanizer', service: 'vulcanizer', vehicle: 'car', image: SERVICE_IMAGE.vulcanizer, title: 'Vulcanizer / Tyre Repair', sub: 'Flat tyre patching, spare wheel change, air & valve fix', icon: 'mc:tire', keywords: 'vulcanizer tyre tire flat puncture air pump wheel patch tube rim' },
+  { key: 'tow-car', service: 'tow', vehicle: 'car', image: VEHICLE_IMAGE.car, title: 'Tow a Car', sub: 'Saloon, hatchback, coupé · Wheel-lift / Flatbed', icon: 'mc:car-side', keywords: 'tow car saloon sedan hatchback coupe wheel lift flatbed' },
+  { key: 'tow-suv', service: 'tow', vehicle: 'suv', image: VEHICLE_IMAGE.suv, title: 'Tow an SUV', sub: 'Jeeps, 4×4s and crossovers · Flatbed', icon: 'mc:car-estate', keywords: 'tow suv jeep 4x4 crossover flatbed' },
+  { key: 'tow-van', service: 'tow', vehicle: 'van_bus', image: VEHICLE_IMAGE.van_bus, title: 'Tow a Bus / Van', sub: 'Hiace, Sienna, minibuses · Flatbed', icon: 'mc:van-utility', keywords: 'tow bus van hiace sienna minibus flatbed' },
+  { key: 'tow-truck', service: 'tow', vehicle: 'truck', image: VEHICLE_IMAGE.truck, title: 'Tow a Truck', sub: 'Lorries, tippers, tankers · Heavy-duty', icon: 'mc:truck-outline', keywords: 'tow truck lorry tipper tanker heavy duty' },
 ];
 const ROADSIDE_CARDS = {
   mechanic: {
@@ -215,9 +210,7 @@ export function CustomerHome() {
                     onPress={() => { setSearchQ(''); start(item.vehicle, item.service); }}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}
                   >
-                    <View style={styles.searchItemIcon}>
-                      <Icon name={item.icon} size={22} color={C.ink} />
-                    </View>
+                    <Image source={item.image} style={styles.searchItemThumb} resizeMode="cover" />
                     <View style={{ flex: 1 }}>
                       <T v="bodyBold">{item.title}</T>
                       <T v="small" muted numberOfLines={1}>{item.sub}</T>
@@ -484,7 +477,7 @@ export function PickLocation({ params }) {
 /* =========================================================
    New request — 3 steps: route → vehicle → offer
    ========================================================= */
-const VEHICLE_OPTIONS = Object.keys(VEHICLE).map((k) => ({ value: k, label: VEHICLE[k], icon: VEHICLE_ICON[k] }));
+const VEHICLE_OPTIONS = Object.keys(VEHICLE).map((k) => ({ value: k, label: VEHICLE[k], icon: VEHICLE_ICON[k], image: VEHICLE_IMAGE[k] }));
 const PROBLEM_OPTIONS = Object.keys(PROBLEM).map((k) => ({ value: k, label: PROBLEM[k], icon: PROBLEM_ICON[k] }));
 
 export function NewRequest({ params }) {
@@ -1022,7 +1015,7 @@ export function History({ params }) {
             return (
               <Card onPress={() => nav.push(isOp ? 'OperatorActive' : 'RequestLive', { id: j.id })} style={{ gap: 12 }}>
                 <Row>
-                  <View style={styles.histIcon}><Icon name={onSite ? SERVICE_ICON[j.service_type] : VEHICLE_ICON[j.vehicle_type]} size={20} /></View>
+                  <Image source={onSite ? SERVICE_IMAGE[j.service_type] : VEHICLE_IMAGE[j.vehicle_type]} style={styles.histThumb} resizeMode="cover" />
                   <View style={{ flex: 1 }}>
                     <T v="h3">{onSite ? SERVICE[j.service_type] : VEHICLE[j.vehicle_type]} · {j.ref}</T>
                     <T v="small" muted>{new Date(j.created_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</T>
@@ -1080,6 +1073,12 @@ const styles = StyleSheet.create({
     backgroundColor: C.accent,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  searchItemThumb: {
+    width: 54,
+    height: 54,
+    borderRadius: 14,
+    backgroundColor: C.soft,
   },
   serviceTabs: {
     flexDirection: 'row',
@@ -1224,4 +1223,5 @@ const styles = StyleSheet.create({
   doneIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   refPill: { flex: 1, backgroundColor: C.white, paddingHorizontal: 16, height: 48, justifyContent: 'center', alignItems: 'center' },
   histIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  histThumb: { width: 48, height: 48, borderRadius: 14, backgroundColor: C.soft },
 });

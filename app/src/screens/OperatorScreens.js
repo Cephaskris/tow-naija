@@ -10,6 +10,7 @@ import { currentPosition, directionsUrl } from '../geo';
 import { useLiveRefresh, useOperatorTracking } from '../hooks';
 import { C, F, R } from '../theme';
 import { ago, etaMinutes, firstName, isOnSiteService, km, naira, PROBLEM, SERVICE, SERVICE_ICON, shortDate, STATUS, statusLabel, TRUCK, TRUCK_ICON, TRUCK_INFO, VEHICLE, VEHICLE_ICON } from '../format';
+import { SERVICE_IMAGE, TRUCK_IMAGE, VEHICLE_IMAGE } from '../media';
 import TowMap from '../components/TowMap';
 import PhotoPicker, { DocSlot, uploadPhoto, takeOrPick } from '../components/PhotoPicker';
 import {
@@ -98,7 +99,7 @@ export function OperatorOnboard() {
           const on = role === r.key;
           return (
             <Pressable key={r.key} onPress={() => selectRole(r.key)} style={[styles.truckOpt, on && { backgroundColor: C.accent }]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-              <View style={[styles.truckIcon, on && { backgroundColor: C.white }]}><Icon name={r.icon} size={22} /></View>
+              <Image source={SERVICE_IMAGE[r.key]} style={styles.optThumb} resizeMode="cover" />
               <View style={{ flex: 1, gap: 2 }}>
                 <T v="h3">{r.label}</T>
                 <T v="small" color={on ? C.ink : C.muted}>{r.sub}</T>
@@ -119,7 +120,7 @@ export function OperatorOnboard() {
               const on = f.truck_type === k;
               return (
                 <Pressable key={k} onPress={() => setF({ ...f, truck_type: k })} style={[styles.truckOpt, on && { backgroundColor: C.accent }]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-                  <View style={[styles.truckIcon, on && { backgroundColor: C.white }]}><Icon name={TRUCK_ICON[k]} size={22} /></View>
+                  <Image source={TRUCK_IMAGE[k]} style={styles.optThumb} resizeMode="cover" />
                   <View style={{ flex: 1, gap: 2 }}>
                     <T v="h3">{TRUCK[k]}</T>
                     <T v="small" color={on ? C.ink : C.muted}>{TRUCK_INFO[k]}</T>
@@ -322,7 +323,7 @@ export function OperatorHome() {
           {j.my_bid_status === 'pending' ? <Chip label={`Offer ${naira(j.my_bid_amount)} sent`} tone="accent" /> : <T v="small" muted>{ago(j.created_at)}</T>}
         </Row>
         <Row>
-          <View style={styles.vIcon}><Icon name={VEHICLE_ICON[j.vehicle_type]} size={30} /></View>
+          <Image source={isOnSite ? SERVICE_IMAGE[j.service_type] : VEHICLE_IMAGE[j.vehicle_type]} style={styles.jobThumb} resizeMode="cover" />
           <View style={{ flex: 1 }}>
             <T v="h3" numberOfLines={1}>{j.vehicle_desc || VEHICLE[j.vehicle_type]}</T>
             <T v="small" muted>{PROBLEM[j.problem_type]}{!isOnSite && !j.wheels_roll ? ' · wheels locked' : ''}</T>
@@ -396,7 +397,7 @@ export function OperatorHome() {
           {!online ? (
             <Card style={{ gap: 16 }}>
               <Row>
-                <View style={styles.vIcon}><Icon name={TRUCK_ICON[operator?.truck_type] || 'mc:tow-truck'} size={30} /></View>
+                <Image source={TRUCK_IMAGE[operator?.truck_type] || TRUCK_IMAGE.flatbed} style={styles.jobThumb} resizeMode="cover" />
                 <View style={{ flex: 1 }}>
                   <T v="h3">{TRUCK[operator?.truck_type] || 'Your truck'}</T>
                   <T v="small" muted>{operator?.truck_plate}</T>
@@ -504,10 +505,11 @@ export function OperatorJob({ params }) {
             {j.photo_paths.map((p) => <Image key={p} source={{ uri: publicPhotoUrl(p) }} style={styles.photo} />)}
           </ScrollView>
         ) : (
-          <View style={styles.artCircleWrap}>
-            <View style={styles.artCircle} />
-            <Icon name={isOnSite ? SERVICE_ICON[j.service_type] : VEHICLE_ICON[j.vehicle_type]} size={120} />
-          </View>
+          <Image
+            source={isOnSite ? SERVICE_IMAGE[j.service_type] : VEHICLE_IMAGE[j.vehicle_type]}
+            style={styles.heroFallbackPhoto}
+            resizeMode="cover"
+          />
         )}
       </View>
       <TileRow scroll>
@@ -872,6 +874,9 @@ const styles = StyleSheet.create({
   walletPill: { flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: C.white, borderRadius: R.pill, paddingHorizontal: 14, height: 48 },
   truckOpt: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: R.tile, backgroundColor: C.white },
   truckIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  optThumb: { width: 64, height: 54, borderRadius: 14, backgroundColor: C.soft },
+  jobThumb: { width: 56, height: 56, borderRadius: 16, backgroundColor: C.soft },
+  heroFallbackPhoto: { width: '100%', height: 220, borderRadius: 26, backgroundColor: C.soft },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: C.faint, alignItems: 'center', justifyContent: 'center' },
   bigIcon: { width: 96, height: 96, borderRadius: 48, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   vIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },

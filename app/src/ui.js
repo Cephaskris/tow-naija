@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView,
+  ActivityIndicator, Animated, Image, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView,
   StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -267,9 +267,11 @@ export function OptionTiles({ options, value, onChange }) {
         const on = o.value === value;
         return (
           <Pressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="radio" accessibilityState={{ selected: on }}
-            style={[styles.optTile, on && { backgroundColor: C.accent }]}>
-            <Icon name={o.icon} size={24} color={C.ink} />
-            <T v="label">{o.label}</T>
+            style={[styles.optTile, o.image && { padding: 8, gap: 6 }, on && { backgroundColor: C.accent, borderWidth: 1.5, borderColor: C.ink }]}>
+            {o.image
+              ? <Image source={o.image} style={{ width: '100%', height: 64, borderRadius: 12, backgroundColor: C.soft }} resizeMode="cover" />
+              : <Icon name={o.icon} size={24} color={C.ink} />}
+            <T v="label" style={on ? { fontFamily: F.semi } : undefined}>{o.label}</T>
           </Pressable>
         );
       })}
