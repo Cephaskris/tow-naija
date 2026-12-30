@@ -1,4 +1,4 @@
-const APK_DOWNLOAD_URL = "https://charming-donkey-521.convex.cloud/api/storage/c819434e-68ae-4046-88e4-f9ce54e2768e";
+const APK_DOWNLOAD_URL = "https://charming-donkey-521.convex.cloud/api/storage/bcf7eebc-6ea0-4e73-aab4-22c92517a8c7";
 
 export default {
   async fetch(request, env) {

@@ -91,7 +91,51 @@ export const initDefaults = internalMutation({
         per_km: 2500,
         min_fare: 80000,
       });
+      await ctx.db.insert("pricing_rates", {
+        truck_type: "mechanic",
+        label: "Mobile Mechanic",
+        base_fare: 8000,
+        per_km: 0,
+        min_fare: 8000,
+      });
+      await ctx.db.insert("pricing_rates", {
+        truck_type: "vulcanizer",
+        label: "Vulcanizer / Tyre Repair",
+        base_fare: 4000,
+        per_km: 0,
+        min_fare: 4000,
+      });
     }
+  },
+});
+
+export const ensureRoadsideRates = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const existing = await ctx.db.query("pricing_rates").collect();
+    const types = new Set(existing.map((r) => r.truck_type));
+    const added: string[] = [];
+    if (!types.has("mechanic")) {
+      await ctx.db.insert("pricing_rates", {
+        truck_type: "mechanic",
+        label: "Mobile Mechanic",
+        base_fare: 8000,
+        per_km: 0,
+        min_fare: 8000,
+      });
+      added.push("mechanic");
+    }
+    if (!types.has("vulcanizer")) {
+      await ctx.db.insert("pricing_rates", {
+        truck_type: "vulcanizer",
+        label: "Vulcanizer / Tyre Repair",
+        base_fare: 4000,
+        per_km: 0,
+        min_fare: 4000,
+      });
+      added.push("vulcanizer");
+    }
+    return { added };
   },
 });
 

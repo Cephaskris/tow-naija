@@ -3,7 +3,13 @@ import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { haversineKm, naira, TruckType, vehicleLabel, VehicleType } from "./lib";
 
-const truckTypeValidator = v.union(v.literal("wheel_lift"), v.literal("flatbed"), v.literal("heavy_duty"));
+const truckTypeValidator = v.union(
+  v.literal("wheel_lift"),
+  v.literal("flatbed"),
+  v.literal("heavy_duty"),
+  v.literal("mechanic"),
+  v.literal("vulcanizer"),
+);
 
 export const registerOperator = mutation({
   args: {
@@ -24,9 +30,12 @@ export const registerOperator = mutation({
     if (!userId) throw new Error("Please log in.");
 
     const p = args.p;
-    if (!p.truck_plate.trim()) throw new Error("Truck plate number is required.");
+    const isRoadside = p.truck_type === "mechanic" || p.truck_type === "vulcanizer";
+    if (!p.truck_plate.trim()) {
+      throw new Error(isRoadside ? "Enter your service vehicle plate or shop ID." : "Truck plate number is required.");
+    }
     if (!p.license_doc_path || !p.truck_photo_path) {
-      throw new Error("Driver's licence and truck photo are required.");
+      throw new Error(isRoadside ? "ID/licence and toolkit or workshop photo are required." : "Driver's licence and truck photo are required.");
     }
 
     const existing = await ctx.db
@@ -237,6 +246,7 @@ export const operatorFeed = query({
         id: r._id,
         _id: r._id,
         ref: r.ref,
+        service_type: r.service_type || "tow",
         vehicle_type: r.vehicle_type,
         vehicle_desc: r.vehicle_desc,
         problem_type: r.problem_type,

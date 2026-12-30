@@ -9,7 +9,7 @@ import { rpc, select, supabase, publicPhotoUrl, isDemo } from '../supabase';
 import { currentPosition, directionsUrl } from '../geo';
 import { useLiveRefresh, useOperatorTracking } from '../hooks';
 import { C, F, R } from '../theme';
-import { ago, etaMinutes, firstName, km, naira, PROBLEM, shortDate, STATUS, TRUCK, TRUCK_ICON, TRUCK_INFO, VEHICLE, VEHICLE_ICON } from '../format';
+import { ago, etaMinutes, firstName, km, naira, PROBLEM, SERVICE, SERVICE_ICON, shortDate, STATUS, TRUCK, TRUCK_ICON, TRUCK_INFO, VEHICLE, VEHICLE_ICON } from '../format';
 import TowMap from '../components/TowMap';
 import PhotoPicker, { DocSlot, uploadPhoto, takeOrPick } from '../components/PhotoPicker';
 import {
@@ -24,10 +24,19 @@ const goTab = (nav) => (k) => nav.reset(k, { tab: true });
 /* =========================================================
    Operator sign-up
    ========================================================= */
+const TOW_TRUCK_TYPES = ['wheel_lift', 'flatbed', 'heavy_duty'];
+const ROLE_OPTIONS = [
+  { key: 'tow', label: 'Tow Truck', icon: 'mc:tow-truck', sub: 'Flatbed, wheel-lift or heavy-duty recovery' },
+  { key: 'mechanic', label: 'Mobile Mechanic', icon: 'mc:wrench-outline', sub: 'On-site engine, battery & breakdown repair' },
+  { key: 'vulcanizer', label: 'Vulcanizer', icon: 'mc:tire', sub: 'Mobile tyre repair, patching & air inflation' },
+];
+
 export function OperatorOnboard() {
   const nav = useNav();
   const toast = useToast();
   const { uid, operator, refresh, setMode } = useAuth();
+  const initialRole = operator?.truck_type === 'mechanic' ? 'mechanic' : operator?.truck_type === 'vulcanizer' ? 'vulcanizer' : 'tow';
+  const [role, setRole] = useState(initialRole);
   const [f, setF] = useState({
     truck_type: operator?.truck_type || 'flatbed',
     truck_plate: operator?.truck_plate || '',
@@ -37,10 +46,24 @@ export function OperatorOnboard() {
   const [docs, setDocs] = useState({ license: null, id: null, truck: null, selfie: null });
   const [busy, setBusy] = useState(false);
   const err = (m) => toast.show(m, 'error');
+  const isTow = role === 'tow';
+  const isMech = role === 'mechanic';
+  const isVulc = role === 'vulcanizer';
+
+  const selectRole = (nextRole) => {
+    setRole(nextRole);
+    if (nextRole === 'mechanic') setF((cur) => ({ ...cur, truck_type: 'mechanic' }));
+    else if (nextRole === 'vulcanizer') setF((cur) => ({ ...cur, truck_type: 'vulcanizer' }));
+    else setF((cur) => ({ ...cur, truck_type: TOW_TRUCK_TYPES.includes(cur.truck_type) ? cur.truck_type : 'flatbed' }));
+  };
 
   const submit = async () => {
-    if (!f.truck_plate.trim()) return err('Enter your truck plate number.');
-    if (!docs.license || !docs.truck) return err("Upload your driver's licence and a photo of your truck.");
+    if (!f.truck_plate.trim()) {
+      return err(isTow ? 'Enter your truck plate number.' : 'Enter your service vehicle plate or shop ID.');
+    }
+    if (!docs.license || !docs.truck) {
+      return err(isTow ? "Upload your driver's licence and a photo of your truck." : 'Upload your ID/licence and a photo of your toolkit or service vehicle.');
+    }
     setBusy(true);
     try {
       await rpc('register_operator', {
@@ -61,34 +84,71 @@ export function OperatorOnboard() {
       <TopBar
         onBack={nav.canGoBack() ? nav.pop : null}
         right={<Pressable onPress={() => setMode('customer')} style={styles.modePill} accessibilityRole="button"><Icon name="repeat" size={14} /><T v="label">Customer</T></Pressable>}
-        title="Become an operator"
-        sub="Get tow requests from drivers near you"
+        title="Register as a provider"
+        sub="Join as a tow truck operator, mobile mechanic or vulcanizer"
       />
       {operator?.status === 'rejected' && operator.review_note ? (
         <Card tone="red"><T v="bodyBold" color={C.red}>Please fix and resubmit</T><T>{operator.review_note}</T></Card>
       ) : null}
       <Gap h={8} />
-      <T v="label">Your truck</T>
+      <T v="label">What service do you provide?</T>
       <Gap h={10} />
       <View style={{ gap: 10 }}>
-        {Object.keys(TRUCK).map((k) => {
-          const on = f.truck_type === k;
+        {ROLE_OPTIONS.map((r) => {
+          const on = role === r.key;
           return (
-            <Pressable key={k} onPress={() => setF({ ...f, truck_type: k })} style={[styles.truckOpt, on && { backgroundColor: C.accent }]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-              <View style={[styles.truckIcon, on && { backgroundColor: C.white }]}><Icon name={TRUCK_ICON[k]} size={22} /></View>
+            <Pressable key={r.key} onPress={() => selectRole(r.key)} style={[styles.truckOpt, on && { backgroundColor: C.accent }]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+              <View style={[styles.truckIcon, on && { backgroundColor: C.white }]}><Icon name={r.icon} size={22} /></View>
               <View style={{ flex: 1, gap: 2 }}>
-                <T v="h3">{TRUCK[k]}</T>
-                <T v="small" color={on ? C.ink : C.muted}>{TRUCK_INFO[k]}</T>
+                <T v="h3">{r.label}</T>
+                <T v="small" color={on ? C.ink : C.muted}>{r.sub}</T>
               </View>
               <View style={[styles.radio, on && { backgroundColor: C.ink, borderColor: C.ink }]}>{on ? <Icon name="check" size={13} color={C.white} /> : null}</View>
             </Pressable>
           );
         })}
       </View>
+
+      {isTow ? (
+        <>
+          <Gap h={18} />
+          <T v="label">Your truck type</T>
+          <Gap h={10} />
+          <View style={{ gap: 10 }}>
+            {TOW_TRUCK_TYPES.map((k) => {
+              const on = f.truck_type === k;
+              return (
+                <Pressable key={k} onPress={() => setF({ ...f, truck_type: k })} style={[styles.truckOpt, on && { backgroundColor: C.accent }]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                  <View style={[styles.truckIcon, on && { backgroundColor: C.white }]}><Icon name={TRUCK_ICON[k]} size={22} /></View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T v="h3">{TRUCK[k]}</T>
+                    <T v="small" color={on ? C.ink : C.muted}>{TRUCK_INFO[k]}</T>
+                  </View>
+                  <View style={[styles.radio, on && { backgroundColor: C.ink, borderColor: C.ink }]}>{on ? <Icon name="check" size={13} color={C.white} /> : null}</View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+
       <Gap h={18} />
       <View style={{ gap: 14 }}>
-        <Field label="Plate number" icon="hash" value={f.truck_plate} onChangeText={(v) => setF({ ...f, truck_plate: v })} placeholder="ABJ 123 XY" autoCapitalize="characters" />
-        <Field label="Make and model" icon="mc:tow-truck" value={f.truck_make_model} onChangeText={(v) => setF({ ...f, truck_make_model: v })} placeholder="e.g. Isuzu NPR flatbed" />
+        <Field
+          label={isTow ? 'Plate number' : isMech ? 'Service vehicle plate or Workshop ID' : 'Service bike/van plate or Shop ID'}
+          icon="hash"
+          value={f.truck_plate}
+          onChangeText={(v) => setF({ ...f, truck_plate: v })}
+          placeholder={isTow ? 'ABJ 123 XY' : isMech ? 'e.g. ABJ 412 XY or WUSE-MECH' : 'e.g. ABJ 204 TY or MOBILE-TYRE'}
+          autoCapitalize="characters"
+        />
+        <Field
+          label={isTow ? 'Make and model' : isMech ? 'Specialty & tools' : 'Equipment & tyre services'}
+          icon={isTow ? 'mc:tow-truck' : isMech ? 'mc:wrench-outline' : 'mc:tire'}
+          value={f.truck_make_model}
+          onChangeText={(v) => setF({ ...f, truck_make_model: v })}
+          placeholder={isTow ? 'e.g. Isuzu NPR flatbed' : isMech ? 'e.g. Toyota/Honda diagnostics, battery & engine' : 'e.g. Mobile compressor, jack, tubeless patching'}
+        />
         <Field label="Where are you usually based?" icon="map-pin" value={f.base_area} onChangeText={(v) => setF({ ...f, base_area: v })} placeholder="e.g. Wuse, Kubwa, Lugbe" />
       </View>
       <Gap h={22} />
@@ -96,9 +156,25 @@ export function OperatorOnboard() {
       <T v="small" muted>Only Townaija's verification team can see these.</T>
       <Gap h={10} />
       <View style={{ gap: 10 }}>
-        <DocSlot title="Driver's licence" hint="Clear photo of the front" required uid={uid} value={docs.license} onChange={(x) => setDocs({ ...docs, license: x })} onError={err} />
-        <DocSlot title="Truck photo" hint="Whole truck with the plate visible" required uid={uid} value={docs.truck} onChange={(x) => setDocs({ ...docs, truck: x })} onError={err} />
-        <DocSlot title="ID card" hint="NIN slip, voter's card or passport" uid={uid} value={docs.id} onChange={(x) => setDocs({ ...docs, id: x })} onError={err} />
+        <DocSlot
+          title={isTow ? "Driver's licence" : "ID card or driver's licence"}
+          hint={isTow ? 'Clear photo of the front' : 'NIN slip, voter card or driver licence'}
+          required
+          uid={uid}
+          value={docs.license}
+          onChange={(x) => setDocs({ ...docs, license: x })}
+          onError={err}
+        />
+        <DocSlot
+          title={isTow ? 'Truck photo' : isMech ? 'Toolkit / Workshop photo' : 'Compressor / Equipment photo'}
+          hint={isTow ? 'Whole truck with the plate visible' : isMech ? 'Photo of your tools or service vehicle' : 'Photo of your mobile tyre gear & compressor'}
+          required
+          uid={uid}
+          value={docs.truck}
+          onChange={(x) => setDocs({ ...docs, truck: x })}
+          onError={err}
+        />
+        <DocSlot title={isTow ? 'ID card' : 'Trade certificate (optional)'} hint={isTow ? "NIN slip, voter's card or passport" : 'Any workshop or trade ID if you have one'} uid={uid} value={docs.id} onChange={(x) => setDocs({ ...docs, id: x })} onError={err} />
         <DocSlot title="Selfie" hint="So customers know who to expect" uid={uid} cameraOnly value={docs.selfie} onChange={(x) => setDocs({ ...docs, selfie: x })} onError={err} />
       </View>
     </Screen>
@@ -234,30 +310,36 @@ export function OperatorHome() {
     </>
   );
 
-  const jobCard = (j) => (
-    <Card key={j.id} onPress={() => nav.push('OperatorJob', { job: j })} style={{ gap: 14 }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Badge icon="map-pin" text={`${km(j.pickup_distance_km)} away`} />
-        {j.my_bid_status === 'pending' ? <Chip label={`Offer ${naira(j.my_bid_amount)} sent`} tone="accent" /> : <T v="small" muted>{ago(j.created_at)}</T>}
-      </Row>
-      <Row>
-        <View style={styles.vIcon}><Icon name={VEHICLE_ICON[j.vehicle_type]} size={30} /></View>
-        <View style={{ flex: 1 }}>
-          <T v="h3" numberOfLines={1}>{j.vehicle_desc || VEHICLE[j.vehicle_type]}</T>
-          <T v="small" muted>{PROBLEM[j.problem_type]}{!j.wheels_roll ? ' · wheels locked' : ''}</T>
-        </View>
-        <T v="price" style={{ fontSize: 22 }}>{naira(j.offer_amount)}</T>
-      </Row>
-      <TileRow>
-        <Tile tone="soft" icon="navigation" label="Tow" value={km(j.distance_km)} />
-        <Tile tone="soft" icon={j.payment_method === 'transfer' ? 'repeat' : 'dollar-sign'} label="Payment" value={j.payment_method === 'transfer' ? 'Transfer' : 'Cash'} />
-      </TileRow>
-      <Row>
-        <T v="small" muted numberOfLines={2} style={{ flex: 1 }}>{j.pickup_address} → {j.dropoff_address}</T>
-        <ArrowBtn label="View job" onPress={() => nav.push('OperatorJob', { job: j })} />
-      </Row>
-    </Card>
-  );
+  const jobCard = (j) => {
+    const isOnSite = j.service_type === 'mechanic' || j.service_type === 'vulcanizer';
+    return (
+      <Card key={j.id} onPress={() => nav.push('OperatorJob', { job: j })} style={{ gap: 14 }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Row gap={6}>
+            <Badge icon="map-pin" text={`${km(j.pickup_distance_km)} away`} />
+            {isOnSite ? <Badge icon={SERVICE_ICON[j.service_type]} text={SERVICE[j.service_type]} /> : null}
+          </Row>
+          {j.my_bid_status === 'pending' ? <Chip label={`Offer ${naira(j.my_bid_amount)} sent`} tone="accent" /> : <T v="small" muted>{ago(j.created_at)}</T>}
+        </Row>
+        <Row>
+          <View style={styles.vIcon}><Icon name={VEHICLE_ICON[j.vehicle_type]} size={30} /></View>
+          <View style={{ flex: 1 }}>
+            <T v="h3" numberOfLines={1}>{j.vehicle_desc || VEHICLE[j.vehicle_type]}</T>
+            <T v="small" muted>{PROBLEM[j.problem_type]}{!isOnSite && !j.wheels_roll ? ' · wheels locked' : ''}</T>
+          </View>
+          <T v="price" style={{ fontSize: 22 }}>{naira(j.offer_amount)}</T>
+        </Row>
+        <TileRow>
+          <Tile tone="soft" icon="navigation" label={isOnSite ? 'Service' : 'Tow'} value={isOnSite ? 'On-site' : km(j.distance_km)} />
+          <Tile tone="soft" icon={j.payment_method === 'transfer' ? 'repeat' : 'dollar-sign'} label="Payment" value={j.payment_method === 'transfer' ? 'Transfer' : 'Cash'} />
+        </TileRow>
+        <Row>
+          <T v="small" muted numberOfLines={2} style={{ flex: 1 }}>{isOnSite ? j.pickup_address : `${j.pickup_address} → ${j.dropoff_address}`}</T>
+          <ArrowBtn label="View job" onPress={() => nav.push('OperatorJob', { job: j })} />
+        </Row>
+      </Card>
+    );
+  };
 
   if (view === 'map') {
     return (

@@ -1,18 +1,43 @@
 export const naira = (n) => '₦' + Math.round(Number(n || 0)).toLocaleString('en-NG');
 
+export const SERVICE = {
+  tow: 'Tow Truck',
+  mechanic: 'Mobile Mechanic',
+  vulcanizer: 'Vulcanizer',
+};
+export const SERVICE_ICON = {
+  tow: 'mc:tow-truck',
+  mechanic: 'mc:wrench-outline',
+  vulcanizer: 'mc:tire',
+};
+export const SERVICE_SUB = {
+  tow: 'Flatbed, wheel-lift & heavy-duty towing',
+  mechanic: 'On-site engine, battery & breakdown repair',
+  vulcanizer: 'Mobile tyre patching, spare change & air',
+};
 export const TRUCK = {
   wheel_lift: 'Wheel-lift',
   flatbed: 'Flatbed',
   heavy_duty: 'Heavy-duty',
+  mechanic: 'Mobile Mechanic',
+  vulcanizer: 'Vulcanizer / Tyre',
 };
 export const TRUCK_INFO = {
   wheel_lift: 'Lifts the front or back wheels. For cars that can roll.',
   flatbed: 'Carries the whole vehicle. Safest for SUVs, accidents and locked wheels.',
   heavy_duty: 'For buses, trucks and heavy recovery.',
+  mechanic: 'Mobile auto mechanic for on-site diagnostics, battery & breakdown repairs.',
+  vulcanizer: 'Mobile tyre repairer for flat tyres, patching, wheel change & air.',
 };
 export const VEHICLE = { car: 'Car', suv: 'SUV', van_bus: 'Bus / Van', truck: 'Truck' };
 export const VEHICLE_ICON = { car: 'mc:car-side', suv: 'mc:car-estate', van_bus: 'mc:van-utility', truck: 'mc:truck-outline' };
-export const TRUCK_ICON = { wheel_lift: 'mc:tow-truck', flatbed: 'mc:truck-flatbed', heavy_duty: 'mc:truck-outline' };
+export const TRUCK_ICON = {
+  wheel_lift: 'mc:tow-truck',
+  flatbed: 'mc:truck-flatbed',
+  heavy_duty: 'mc:truck-outline',
+  mechanic: 'mc:wrench-outline',
+  vulcanizer: 'mc:tire',
+};
 export const PROBLEM_ICON = { breakdown: 'mc:car-wrench', accident: 'mc:car-emergency', wont_start: 'mc:car-key', flat_tyre: 'mc:tire', stuck: 'mc:car-off', other: 'help-circle' };
 export const PROBLEM = {
   breakdown: 'Breakdown',

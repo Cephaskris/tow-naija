@@ -8,7 +8,7 @@ import { rpc, publicPhotoUrl, supabase, isDemo } from '../supabase';
 import { currentPosition, distanceKm, reverseGeocode, searchPlaces } from '../geo';
 import { useLiveRefresh } from '../hooks';
 import { C, F, R } from '../theme';
-import { naira, km, PROBLEM, PROBLEM_ICON, STATUS, TRUCK, TRUCK_ICON, VEHICLE, VEHICLE_ICON, firstName, minutesLeft, etaMinutes } from '../format';
+import { naira, km, PROBLEM, PROBLEM_ICON, SERVICE, SERVICE_ICON, SERVICE_SUB, STATUS, TRUCK, TRUCK_ICON, VEHICLE, VEHICLE_ICON, firstName, minutesLeft, etaMinutes } from '../format';
 import TowMap from '../components/TowMap';
 import PhotoPicker from '../components/PhotoPicker';
 import {
@@ -18,7 +18,7 @@ import {
 import { DEFAULT_CENTER } from '../config';
 import { CUSTOMER_TABS, OPERATOR_TABS } from '../tabs';
 
-const FALLBACK_FROM = { car: 20000, suv: 25000, van_bus: 25000, truck: 80000 };
+const FALLBACK_FROM = { car: 20000, suv: 25000, van_bus: 25000, truck: 80000, mechanic: 8000, vulcanizer: 4000 };
 const TRUCKS_FOR = { car: ['wheel_lift', 'flatbed'], suv: ['flatbed'], van_bus: ['flatbed'], truck: ['heavy_duty'] };
 const VEHICLE_NOTE = { car: 'Saloon, hatchback, coupé', suv: 'Jeeps, 4×4s and crossovers', van_bus: 'Hiace, Sienna, minibuses', truck: 'Lorries, tippers, tankers' };
 const VEHICLE_IMAGE = {
@@ -27,9 +27,35 @@ const VEHICLE_IMAGE = {
   van_bus: require('../../assets/vehicle-van.jpg'),
   truck: require('../../assets/vehicle-truck.jpg'),
 };
+const SEARCH_CATALOG = [
+  { key: 'mechanic', service: 'mechanic', vehicle: 'car', title: 'Mobile Mechanic', sub: 'Engine, battery, diagnostics & on-site breakdown repair', icon: 'mc:wrench-outline', keywords: 'mechanic repair engine battery breakdown car fix diagnostic alternator starter' },
+  { key: 'vulcanizer', service: 'vulcanizer', vehicle: 'car', title: 'Vulcanizer / Tyre Repair', sub: 'Flat tyre patching, spare wheel change, air & valve fix', icon: 'mc:tire', keywords: 'vulcanizer tyre tire flat puncture air pump wheel patch tube rim' },
+  { key: 'tow-car', service: 'tow', vehicle: 'car', title: 'Tow a Car', sub: 'Saloon, hatchback, coupé · Wheel-lift / Flatbed', icon: 'mc:car-side', keywords: 'tow car saloon sedan hatchback coupe wheel lift flatbed' },
+  { key: 'tow-suv', service: 'tow', vehicle: 'suv', title: 'Tow an SUV', sub: 'Jeeps, 4×4s and crossovers · Flatbed', icon: 'mc:car-estate', keywords: 'tow suv jeep 4x4 crossover flatbed' },
+  { key: 'tow-van', service: 'tow', vehicle: 'van_bus', title: 'Tow a Bus / Van', sub: 'Hiace, Sienna, minibuses · Flatbed', icon: 'mc:van-utility', keywords: 'tow bus van hiace sienna minibus flatbed' },
+  { key: 'tow-truck', service: 'tow', vehicle: 'truck', title: 'Tow a Truck', sub: 'Lorries, tippers, tankers · Heavy-duty', icon: 'mc:truck-outline', keywords: 'tow truck lorry tipper tanker heavy duty' },
+];
+const ROADSIDE_CARDS = {
+  mechanic: {
+    title: 'Mobile Mechanic',
+    sub: 'Engine, battery, starter & on-site breakdown repair',
+    badges: [['map-pin', 'Comes to you'], ['mc:wrench-outline', 'Verified mechanics']],
+    highlights: ['Jump-start & battery', 'Diagnostics & faults', 'On-site minor repairs'],
+    cta: 'Request Mechanic',
+    icon: 'mc:wrench-outline',
+  },
+  vulcanizer: {
+    title: 'Vulcanizer / Tyre Repair',
+    sub: 'Flat tyre patching, spare change & mobile air pump',
+    badges: [['map-pin', 'Comes to you'], ['mc:tire', 'Mobile tyre care']],
+    highlights: ['Tubeless & tube patch', 'Spare tyre change', 'Mobile air inflation'],
+    cta: 'Request Vulcanizer',
+    icon: 'mc:tire',
+  },
+};
 
 /* =========================================================
-   Home — "Welcome! Choose your vehicle" carousel, or the map
+   Home — "Welcome! Choose a service" carousel, search, or map
    ========================================================= */
 export function CustomerHome() {
   const nav = useNav();
@@ -38,15 +64,18 @@ export function CustomerHome() {
   const toast = useToast();
   const ins = useSafeAreaInsets();
   const [view, setView] = useState('cards');
+  const [service, setService] = useState('tow');
+  const [searchQ, setSearchQ] = useState('');
   const [me, setMe] = useState(null);
   const [addr, setAddr] = useState('Finding your location…');
   const [active, setActive] = useState(null);
   const [from, setFrom] = useState(FALLBACK_FROM);
   const [slide, setSlide] = useState(0);
   const scrollRef = useRef(null);
+  const searchInputRef = useRef(null);
   const win = Dimensions.get('window');
   const cardW = win.width - 36 - 48;
-  const cardH = Math.min(Math.max(380, win.height - 460), 500);
+  const cardH = Math.min(Math.max(360, win.height - 500), 480);
 
   const locate = useCallback(async () => {
     try {
@@ -71,14 +100,27 @@ export function CustomerHome() {
     supabase.from('pricing_rates').select('*').then(({ data }) => {
       if (!data || !data.length) return;
       const min = Object.fromEntries(data.map((r) => [r.truck_type, Number(r.min_fare)]));
-      setFrom(Object.fromEntries(Object.keys(TRUCKS_FOR).map((v) => [v, Math.min(...TRUCKS_FOR[v].map((t) => min[t] || Infinity))])));
+      setFrom({
+        ...Object.fromEntries(Object.keys(TRUCKS_FOR).map((v) => [v, Math.min(...TRUCKS_FOR[v].map((t) => min[t] || Infinity))])),
+        mechanic: min.mechanic || FALLBACK_FROM.mechanic,
+        vulcanizer: min.vulcanizer || FALLBACK_FROM.vulcanizer,
+      });
     }, () => {});
   }, [locate]);
   useEffect(() => { if (focused) loadActive(); }, [focused, loadActive]);
   useInterval(loadActive, 12000, focused);
 
   const pickup = me ? { ...me, address: addr } : null;
-  const start = (vehicle) => nav.push('NewRequest', { pickup, vehicle });
+  const start = (vehicle, svc = service) => nav.push('NewRequest', { pickup, vehicle: vehicle || 'car', service: svc || 'tow' });
+  const searchResults = useMemo(() => {
+    const q = searchQ.trim().toLowerCase();
+    if (!q) return [];
+    return SEARCH_CATALOG.filter((item) =>
+      item.title.toLowerCase().includes(q) ||
+      item.sub.toLowerCase().includes(q) ||
+      item.keywords.includes(q)
+    );
+  }, [searchQ]);
   const camera = useMemo(() => (me ? { id: `me-${me.lat.toFixed(4)}-${view}`, lat: me.lat, lng: me.lng, zoom: 15 } : { id: 'default', ...DEFAULT_CENTER, zoom: 12 }), [me, view]);
   const markers = useMemo(() => (me ? [{ id: 'me', kind: 'me', ...me }] : []), [me]);
   const toggle = <Segmented value={view} onChange={setView} options={[{ value: 'cards', icon: 'layers', label: 'Vehicle cards' }, { value: 'map', icon: 'map', label: 'Map' }]} />;
@@ -139,88 +181,204 @@ export function CustomerHome() {
       <Screen bottomSpace={TAB_SPACE + 10}>
         <StatusBar style="dark" />
         <TopBar
-          left={<RoundBtn name="search" label="Request a tow" onPress={() => start(null)} />}
+          left={<RoundBtn name="search" label="Search services" onPress={() => searchInputRef.current?.focus()} />}
           middle={toggle}
           right={<RoundBtn name="bell" label="Notifications" onPress={() => nav.push('Notifications')} />}
         />
         <Gap h={8} />
-        <Title title={`Welcome${profile?.full_name ? `, ${firstName(profile.full_name)}` : ''}!`} sub={active ? 'Your tow is in progress' : 'Tap your vehicle below to request a tow'} />
-        <Gap h={14} />
+        <Title title={`Welcome${profile?.full_name ? `, ${firstName(profile.full_name)}` : ''}!`} sub={active ? 'Your request is in progress' : 'Find a tow truck, mechanic or vulcanizer'} />
+        <Gap h={12} />
         {activeCard || (
           <>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
-            >
-              {Object.keys(VEHICLE).map((v, idx) => {
-                const isSelected = slide === idx;
-                return (
-                  <Pressable
-                    key={v}
-                    onPress={() => {
-                      if (isSelected) {
-                        start(v);
-                      } else {
-                        setSlide(idx);
-                        scrollRef.current?.scrollTo({ x: idx * (cardW + 12), animated: true });
-                      }
-                    }}
-                    style={[styles.vQuickPill, isSelected && styles.vQuickPillActive]}
+            <View style={styles.homeSearchBox}>
+              <Icon name="search" size={18} color={C.muted} />
+              <TextInput
+                ref={searchInputRef}
+                value={searchQ}
+                onChangeText={setSearchQ}
+                placeholder="Search tow truck, mechanic, vulcanizer, tyre…"
+                placeholderTextColor={C.faint}
+                style={styles.homeSearchInput}
+                returnKeyType="search"
+              />
+              {searchQ ? (
+                <Pressable onPress={() => setSearchQ('')} hitSlop={8} accessibilityLabel="Clear search">
+                  <Icon name="x" size={17} color={C.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            {searchQ.trim().length > 0 ? (
+              <View style={{ gap: 10, marginTop: 12 }}>
+                {searchResults.length ? searchResults.map((item) => (
+                  <Card
+                    key={item.key}
+                    onPress={() => { setSearchQ(''); start(item.vehicle, item.service); }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}
                   >
-                    <Icon name={VEHICLE_ICON[v]} size={16} color={C.ink} />
-                    <T v="label" style={{ fontFamily: isSelected ? F.semi : F.medium }}>{VEHICLE[v]}</T>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            <ScrollView
-              ref={scrollRef}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              snapToInterval={cardW + 12}
-              decelerationRate="fast"
-              onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / (cardW + 12)))}
-              style={{ marginHorizontal: -18 }}
-              contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}
-            >
-              {Object.keys(VEHICLE).map((v) => (
-                <Pressable
-                  key={v}
-                  onPress={() => start(v)}
-                  style={({ pressed }) => [
-                    styles.vCard,
-                    { width: cardW, height: cardH },
-                    pressed && { opacity: 0.92, transform: [{ scale: 0.99 }] },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Request a tow for a ${VEHICLE[v]}`}
-                >
-                  <Image source={VEHICLE_IMAGE[v]} style={styles.vBgImage} resizeMode="cover" />
-                  <View style={styles.vScrimTop} pointerEvents="none" />
-                  <Row gap={8} style={{ justifyContent: 'space-between', zIndex: 2 }}>
-                    <Row gap={8} style={{ flexWrap: 'wrap', flex: 1 }}>
-                      <Badge dark icon="tag" text={`from ${naira(from[v])}`} />
-                      <Badge dark icon="mc:tow-truck" text={TRUCKS_FOR[v].map((t) => TRUCK[t]).join(' / ')} />
-                    </Row>
-                  </Row>
-                  <View style={styles.vFoot}>
-                    <View style={{ flex: 1 }}>
-                      <T v="h3" color={C.white}>{VEHICLE[v]}</T>
-                      <T v="small" color="#D4D4D4" numberOfLines={1}>{VEHICLE_NOTE[v]}</T>
+                    <View style={styles.searchItemIcon}>
+                      <Icon name={item.icon} size={22} color={C.ink} />
                     </View>
-                    <View style={styles.vActionPill}>
-                      <T v="label" color={C.ink} style={{ fontFamily: F.semi }}>Select</T>
-                      <View style={styles.vActionArrow}>
-                        <Icon name="arrow-up-right" size={16} color={C.ink} />
+                    <View style={{ flex: 1 }}>
+                      <T v="bodyBold">{item.title}</T>
+                      <T v="small" muted numberOfLines={1}>{item.sub}</T>
+                      <T v="tiny" color={C.ink} style={{ marginTop: 2 }}>
+                        from {naira(item.service === 'tow' ? from[item.vehicle] : from[item.service])}
+                      </T>
+                    </View>
+                    <ArrowBtn size={42} label={item.title} onPress={() => { setSearchQ(''); start(item.vehicle, item.service); }} />
+                  </Card>
+                )) : (
+                  <Card style={{ alignItems: 'center', paddingVertical: 22, gap: 6 }}>
+                    <T v="bodyBold">No matching service</T>
+                    <T v="small" muted center>Try searching "mechanic", "vulcanizer", "tyre", "car" or "SUV".</T>
+                  </Card>
+                )}
+              </View>
+            ) : (
+              <>
+                <Gap h={12} />
+                <View style={styles.serviceTabs}>
+                  {Object.keys(SERVICE).map((k) => {
+                    const on = service === k;
+                    return (
+                      <Pressable
+                        key={k}
+                        onPress={() => setService(k)}
+                        style={[styles.serviceTab, on && styles.serviceTabActive]}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: on }}
+                      >
+                        <Icon name={SERVICE_ICON[k]} size={16} color={on ? C.white : C.ink} />
+                        <T v="label" color={on ? C.white : C.ink} numberOfLines={1} style={{ fontFamily: on ? F.semi : F.medium }}>
+                          {k === 'tow' ? 'Tow' : k === 'mechanic' ? 'Mechanic' : 'Vulcanizer'}
+                        </T>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Gap h={12} />
+                {service === 'tow' ? (
+                  <>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
+                    >
+                      {Object.keys(VEHICLE).map((v, idx) => {
+                        const isSelected = slide === idx;
+                        return (
+                          <Pressable
+                            key={v}
+                            onPress={() => {
+                              if (isSelected) {
+                                start(v, 'tow');
+                              } else {
+                                setSlide(idx);
+                                scrollRef.current?.scrollTo({ x: idx * (cardW + 12), animated: true });
+                              }
+                            }}
+                            style={[styles.vQuickPill, isSelected && styles.vQuickPillActive]}
+                          >
+                            <Icon name={VEHICLE_ICON[v]} size={16} color={C.ink} />
+                            <T v="label" style={{ fontFamily: isSelected ? F.semi : F.medium }}>{VEHICLE[v]}</T>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                    <ScrollView
+                      ref={scrollRef}
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      snapToInterval={cardW + 12}
+                      decelerationRate="fast"
+                      onMomentumScrollEnd={(e) => setSlide(Math.round(e.nativeEvent.contentOffset.x / (cardW + 12)))}
+                      style={{ marginHorizontal: -18 }}
+                      contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}
+                    >
+                      {Object.keys(VEHICLE).map((v) => (
+                        <Pressable
+                          key={v}
+                          onPress={() => start(v, 'tow')}
+                          style={({ pressed }) => [
+                            styles.vCard,
+                            { width: cardW, height: cardH },
+                            pressed && { opacity: 0.92, transform: [{ scale: 0.99 }] },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Request a tow for a ${VEHICLE[v]}`}
+                        >
+                          <Image source={VEHICLE_IMAGE[v]} style={styles.vBgImage} resizeMode="cover" />
+                          <View style={styles.vScrimTop} pointerEvents="none" />
+                          <Row gap={8} style={{ justifyContent: 'space-between', zIndex: 2 }}>
+                            <Row gap={8} style={{ flexWrap: 'wrap', flex: 1 }}>
+                              <Badge dark icon="tag" text={`from ${naira(from[v])}`} />
+                              <Badge dark icon="mc:tow-truck" text={TRUCKS_FOR[v].map((t) => TRUCK[t]).join(' / ')} />
+                            </Row>
+                          </Row>
+                          <View style={styles.vFoot}>
+                            <View style={{ flex: 1 }}>
+                              <T v="h3" color={C.white}>{VEHICLE[v]}</T>
+                              <T v="small" color="#D4D4D4" numberOfLines={1}>{VEHICLE_NOTE[v]}</T>
+                            </View>
+                            <View style={styles.vActionPill}>
+                              <T v="label" color={C.ink} style={{ fontFamily: F.semi }}>Select</T>
+                              <View style={styles.vActionArrow}>
+                                <Icon name="arrow-up-right" size={16} color={C.ink} />
+                              </View>
+                            </View>
+                          </View>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                    <Gap h={14} />
+                    <Dots count={4} index={slide} />
+                  </>
+                ) : (
+                  <Pressable
+                    onPress={() => start('car', service)}
+                    style={({ pressed }) => [
+                      styles.roadsideCard,
+                      { minHeight: Math.min(cardH, 360) },
+                      pressed && { opacity: 0.92, transform: [{ scale: 0.99 }] },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={ROADSIDE_CARDS[service].cta}
+                  >
+                    <Row gap={8} style={{ flexWrap: 'wrap' }}>
+                      <Badge dark icon="tag" text={`from ${naira(from[service])}`} />
+                      {ROADSIDE_CARDS[service].badges.map(([ic, tx]) => (
+                        <Badge key={tx} dark icon={ic} text={tx} />
+                      ))}
+                    </Row>
+                    <View style={styles.roadsideCenter}>
+                      <View style={styles.roadsideCircle}>
+                        <Icon name={ROADSIDE_CARDS[service].icon} size={64} color={C.ink} />
+                      </View>
+                      <Row gap={8} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
+                        {ROADSIDE_CARDS[service].highlights.map((h) => (
+                          <View key={h} style={styles.roadsideTag}>
+                            <T v="tiny" color={C.white}>{h}</T>
+                          </View>
+                        ))}
+                      </Row>
+                    </View>
+                    <View style={styles.vFoot}>
+                      <View style={{ flex: 1 }}>
+                        <T v="h3" color={C.white}>{ROADSIDE_CARDS[service].title}</T>
+                        <T v="small" color="#D4D4D4" numberOfLines={2}>{ROADSIDE_CARDS[service].sub}</T>
+                      </View>
+                      <View style={styles.vActionPill}>
+                        <T v="label" color={C.ink} style={{ fontFamily: F.semi }}>Request</T>
+                        <View style={styles.vActionArrow}>
+                          <Icon name="arrow-up-right" size={16} color={C.ink} />
+                        </View>
                       </View>
                     </View>
-                  </View>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <Gap h={14} />
-            <Dots count={4} index={slide} />
+                  </Pressable>
+                )}
+              </>
+            )}
           </>
         )}
         <Gap h={18} />
@@ -345,9 +503,18 @@ export function NewRequest({ params }) {
   const toast = useToast();
   const { uid } = useAuth();
   const [step, setStep] = useState(1);
+  const [serviceType, setServiceType] = useState(params.service || 'tow');
+  const isOnSite = serviceType === 'mechanic' || serviceType === 'vulcanizer';
   const [pickup, setPickup] = useState(params.pickup || null);
   const [dropoff, setDropoff] = useState(null);
-  const [v, setV] = useState({ vehicle_type: params.vehicle || 'car', vehicle_desc: '', problem_type: 'breakdown', wheels_roll: true, keys_available: true, notes: '' });
+  const [v, setV] = useState({
+    vehicle_type: params.vehicle || 'car',
+    vehicle_desc: '',
+    problem_type: params.service === 'vulcanizer' ? 'flat_tyre' : 'breakdown',
+    wheels_roll: true,
+    keys_available: true,
+    notes: '',
+  });
   const [photos, setPhotos] = useState([]);
   const [est, setEst] = useState(null);
   const [offer, setOffer] = useState(0);
@@ -357,19 +524,32 @@ export function NewRequest({ params }) {
   const set = (k, val) => setV((cur) => ({ ...cur, [k]: val }));
   const pick = (kind) => nav.push('PickLocation', { kind, initial: kind === 'pickup' ? pickup : dropoff || pickup, onPick: kind === 'pickup' ? setPickup : setDropoff });
 
+  const switchService = (nextSvc) => {
+    setServiceType(nextSvc);
+    if (nextSvc === 'vulcanizer') set('problem_type', 'flat_tyre');
+    else if (nextSvc === 'mechanic' && v.problem_type === 'flat_tyre') set('problem_type', 'breakdown');
+  };
+
   const estimate = useCallback(async () => {
+    const dest = isOnSite ? pickup : dropoff;
     const e = await rpc('estimate_fare', {
-      p_pickup_lat: pickup.lat, p_pickup_lng: pickup.lng, p_dropoff_lat: dropoff.lat, p_dropoff_lng: dropoff.lng,
-      p_vehicle_type: v.vehicle_type, p_wheels_roll: v.wheels_roll,
+      p_pickup_lat: pickup.lat,
+      p_pickup_lng: pickup.lng,
+      p_dropoff_lat: dest.lat,
+      p_dropoff_lng: dest.lng,
+      p_vehicle_type: v.vehicle_type,
+      p_wheels_roll: v.wheels_roll,
+      p_service_type: serviceType,
     });
     setEst(e);
     return e;
-  }, [pickup, dropoff, v.vehicle_type, v.wheels_roll]);
+  }, [pickup, dropoff, isOnSite, serviceType, v.vehicle_type, v.wheels_roll]);
 
   const next = async () => {
     try {
       if (step === 1) {
-        if (!pickup || !dropoff) { toast.show('Set both pickup and drop-off.', 'error'); return; }
+        if (!pickup) { toast.show('Set your vehicle location.', 'error'); return; }
+        if (!isOnSite && !dropoff) { toast.show('Set both pickup and drop-off.', 'error'); return; }
         setBusy(true);
         const e = await estimate();
         setBusy(false);
@@ -389,13 +569,15 @@ export function NewRequest({ params }) {
     }
   };
   const submit = async () => {
-    if (offer < est.fare_floor) { toast.show(`Lowest offer for this trip is ${naira(est.fare_floor)}.`, 'error'); return; }
+    if (offer < est.fare_floor) { toast.show(`Lowest offer for this service is ${naira(est.fare_floor)}.`, 'error'); return; }
     setBusy(true);
+    const dest = isOnSite ? pickup : dropoff;
     try {
       const id = await rpc('create_tow_request', {
         p: {
+          service_type: serviceType,
           pickup_lat: pickup.lat, pickup_lng: pickup.lng, pickup_address: pickup.address || '',
-          dropoff_lat: dropoff.lat, dropoff_lng: dropoff.lng, dropoff_address: dropoff.address || '',
+          dropoff_lat: dest.lat, dropoff_lng: dest.lng, dropoff_address: isOnSite ? (pickup.address || 'On-site service') : (dest.address || ''),
           ...v, photo_paths: photos.filter((p) => p.path).map((p) => p.path), offer_amount: offer, payment_method: payment,
         },
       });
@@ -406,7 +588,13 @@ export function NewRequest({ params }) {
     }
   };
   const back = () => (step > 1 ? setStep(step - 1) : nav.pop());
-  const titles = { 1: ['Where to?', 'Set the pickup and drop-off'], 2: ['Your vehicle', 'Help operators send the right truck'], 3: ['Name your price', 'Operators accept it or counter'] };
+  const titles = {
+    1: isOnSite
+      ? ['Where are you?', `A mobile ${serviceType === 'vulcanizer' ? 'vulcanizer' : 'mechanic'} will come to you`]
+      : ['Where to?', 'Set the pickup and drop-off'],
+    2: ['Your vehicle', isOnSite ? 'Help the technician bring the right tools' : 'Help operators send the right truck'],
+    3: ['Name your price', `${isOnSite ? 'Nearby technicians' : 'Operators'} accept it or counter`],
+  };
 
   const footer = step < 3
     ? <Btn title="Continue" onPress={next} loading={busy} icon="arrow-right" />
@@ -419,28 +607,51 @@ export function NewRequest({ params }) {
 
       {step === 1 ? (
         <View style={{ gap: 12 }}>
+          <View style={styles.serviceTabs}>
+            {Object.keys(SERVICE).map((k) => {
+              const on = serviceType === k;
+              return (
+                <Pressable key={k} onPress={() => switchService(k)} style={[styles.serviceTab, on && styles.serviceTabActive]}>
+                  <Icon name={SERVICE_ICON[k]} size={15} color={on ? C.white : C.ink} />
+                  <T v="label" color={on ? C.white : C.ink} numberOfLines={1} style={{ fontFamily: on ? F.semi : F.medium }}>
+                    {k === 'tow' ? 'Tow' : k === 'mechanic' ? 'Mechanic' : 'Vulcanizer'}
+                  </T>
+                </Pressable>
+              );
+            })}
+          </View>
           <Card style={{ gap: 0, paddingVertical: 8 }}>
             <Pressable style={styles.routeRow} onPress={() => pick('pickup')} accessibilityRole="button">
               <View style={styles.routeDot} />
               <View style={{ flex: 1 }}>
-                <T v="small" muted>Pickup · vehicle location</T>
-                <T v="bodyBold" numberOfLines={1}>{pickup?.address || 'Set pickup point'}</T>
+                <T v="small" muted>{isOnSite ? 'Your vehicle location' : 'Pickup · vehicle location'}</T>
+                <T v="bodyBold" numberOfLines={1}>{pickup?.address || 'Set your location'}</T>
               </View>
               <Icon name="chevron-right" color={C.faint} />
             </Pressable>
-            <View style={styles.routeLine} />
-            <Pressable style={styles.routeRow} onPress={() => pick('dropoff')} accessibilityRole="button">
-              <View style={styles.routeFlag}><Icon name="flag" size={12} /></View>
-              <View style={{ flex: 1 }}>
-                <T v="small" muted>Drop-off</T>
-                <T v="bodyBold" numberOfLines={1}>{dropoff?.address || 'Where should it go?'}</T>
-              </View>
-              <Icon name="chevron-right" color={C.faint} />
-            </Pressable>
+            {!isOnSite ? (
+              <>
+                <View style={styles.routeLine} />
+                <Pressable style={styles.routeRow} onPress={() => pick('dropoff')} accessibilityRole="button">
+                  <View style={styles.routeFlag}><Icon name="flag" size={12} /></View>
+                  <View style={{ flex: 1 }}>
+                    <T v="small" muted>Drop-off</T>
+                    <T v="bodyBold" numberOfLines={1}>{dropoff?.address || 'Where should it go?'}</T>
+                  </View>
+                  <Icon name="chevron-right" color={C.faint} />
+                </Pressable>
+              </>
+            ) : null}
           </Card>
           <Card tone="soft" style={{ flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: C.white }}>
             <View style={styles.tipIcon}><Icon name="info" size={16} /></View>
-            <T v="small" muted style={{ flex: 1 }}>Choose your mechanic's workshop, your home or a safe car park.</T>
+            <T v="small" muted style={{ flex: 1 }}>
+              {isOnSite
+                ? (serviceType === 'vulcanizer'
+                  ? 'No towing needed — a mobile vulcanizer will meet you here with tyre tools and air.'
+                  : 'No towing needed — a verified mobile mechanic will come diagnose and fix your car on-site.')
+                : "Choose your mechanic's workshop, your home or a safe car park."}
+            </T>
           </Card>
         </View>
       ) : null}
@@ -450,16 +661,18 @@ export function NewRequest({ params }) {
           <View style={{ gap: 10 }}><T v="label">Vehicle type</T><OptionTiles options={VEHICLE_OPTIONS} value={v.vehicle_type} onChange={(x) => set('vehicle_type', x)} /></View>
           <Field label="Make and model" icon="edit-2" value={v.vehicle_desc} onChangeText={(x) => set('vehicle_desc', x)} placeholder="e.g. Toyota Corolla 2012, black" />
           <View style={{ gap: 10 }}><T v="label">What happened?</T><Choices options={PROBLEM_OPTIONS} value={v.problem_type} onChange={(x) => set('problem_type', x)} /></View>
-          <Card style={{ gap: 0, paddingVertical: 8 }}>
-            <ToggleRow icon="mc:tire" label="Can the wheels roll?" hint="If not, only flatbed trucks are sent." value={v.wheels_roll} onValueChange={(x) => set('wheels_roll', x)} />
-            <ToggleRow icon="key" label="Keys available?" value={v.keys_available} onValueChange={(x) => set('keys_available', x)} />
-          </Card>
+          {!isOnSite ? (
+            <Card style={{ gap: 0, paddingVertical: 8 }}>
+              <ToggleRow icon="mc:tire" label="Can the wheels roll?" hint="If not, only flatbed trucks are sent." value={v.wheels_roll} onValueChange={(x) => set('wheels_roll', x)} />
+              <ToggleRow icon="key" label="Keys available?" value={v.keys_available} onValueChange={(x) => set('keys_available', x)} />
+            </Card>
+          ) : null}
           <View style={{ gap: 10 }}>
-            <T v="label">Photos of the vehicle</T>
+            <T v="label">Photos of the {serviceType === 'vulcanizer' ? 'tyre / wheel' : 'vehicle'}</T>
             <PhotoPicker items={photos} setItems={setPhotos} uid={uid} max={3} onError={(m) => toast.show(m, 'error')} />
-            <T v="small" muted>Operators quote faster with photos.</T>
+            <T v="small" muted>{isOnSite ? 'Technicians quote faster when they can see the issue.' : 'Operators quote faster with photos.'}</T>
           </View>
-          <Field label="Note for the operator (optional)" icon="message-circle" value={v.notes} onChangeText={(x) => set('notes', x)} placeholder="e.g. Parked by the Total filling station" multiline inputStyle={{ minHeight: 72, textAlignVertical: 'top' }} />
+          <Field label={`Note for the ${serviceType === 'vulcanizer' ? 'vulcanizer' : serviceType === 'mechanic' ? 'mechanic' : 'operator'} (optional)`} icon="message-circle" value={v.notes} onChangeText={(x) => set('notes', x)} placeholder={serviceType === 'vulcanizer' ? 'e.g. Rear left tyre punctured, spare is in the boot' : serviceType === 'mechanic' ? 'e.g. Car cranks but will not start, parked by Total station' : 'e.g. Parked by the Total filling station'} multiline inputStyle={{ minHeight: 72, textAlignVertical: 'top' }} />
         </View>
       ) : null}
 
@@ -482,20 +695,20 @@ export function NewRequest({ params }) {
               <RoundBtn name="plus" label="Raise offer by 1,000" active onPress={() => setOffer((o) => o + 1000)} />
             </Row>
             <T v="small" color={offer < est.fare_floor ? C.red : C.muted} center>
-              {offer < est.fare_floor ? `Too low. Minimum is ${naira(est.fare_floor)}` : offer < est.range_low ? 'Below the usual price. Operators may counter.' : 'A fair offer gets accepted faster.'}
+              {offer < est.fare_floor ? `Too low. Minimum is ${naira(est.fare_floor)}` : offer < est.range_low ? 'Below the usual price. Providers may counter.' : 'A fair offer gets accepted faster.'}
             </T>
           </Card>
           <TileRow scroll>
-            <Tile icon="navigation" label="Distance" value={km(est.distance_km)} />
-            <Tile icon="mc:tow-truck" label="Truck" value={(est.truck_types || []).map((t) => TRUCK[t]).slice(0, 2).join(' / ')} />
+            <Tile icon="navigation" label={isOnSite ? 'Service' : 'Distance'} value={isOnSite ? 'On-site' : km(est.distance_km)} />
+            <Tile icon={SERVICE_ICON[serviceType]} label={isOnSite ? 'Provider' : 'Truck'} value={(est.truck_types || []).map((t) => TRUCK[t]).slice(0, 2).join(' / ')} />
             <Tile icon="trending-up" label="Usual price" value={`${naira(est.range_low)}+`} />
             <Tile icon={VEHICLE_ICON[v.vehicle_type]} label="Vehicle" value={VEHICLE[v.vehicle_type]} />
           </TileRow>
           <View style={{ gap: 10 }}>
-            <T v="label">Pay the operator by</T>
+            <T v="label">Pay by</T>
             <Choices options={[{ value: 'cash', label: 'Cash', icon: 'dollar-sign' }, { value: 'transfer', label: 'Bank transfer', icon: 'repeat' }]} value={payment} onChange={setPayment} />
           </View>
-          <T v="small" muted>You only pay after your vehicle is delivered.</T>
+          <T v="small" muted>{isOnSite ? 'You only pay after the repair is completed.' : 'You only pay after your vehicle is delivered.'}</T>
         </View>
       ) : null}
     </Screen>
@@ -813,6 +1026,90 @@ const styles = StyleSheet.create({
     borderRadius: R.pill,
     borderWidth: 1.5,
     borderColor: C.line,
+  },
+  homeSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: C.white,
+    borderRadius: R.pill,
+    paddingHorizontal: 16,
+    height: 48,
+    borderWidth: 1.5,
+    borderColor: C.line,
+  },
+  homeSearchInput: {
+    flex: 1,
+    fontFamily: F.medium,
+    fontSize: 14,
+    color: C.ink,
+    paddingVertical: 0,
+  },
+  searchItemIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: C.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serviceTabs: {
+    flexDirection: 'row',
+    backgroundColor: C.white,
+    borderRadius: R.pill,
+    padding: 4,
+    gap: 4,
+  },
+  serviceTab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 42,
+    borderRadius: R.pill,
+    paddingHorizontal: 8,
+  },
+  serviceTabActive: {
+    backgroundColor: C.ink,
+  },
+  roadsideCard: {
+    backgroundColor: '#16171A',
+    borderRadius: 32,
+    padding: 16,
+    justifyContent: 'space-between',
+    gap: 16,
+    borderWidth: 2,
+    borderColor: C.white,
+    shadowColor: '#000',
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 5,
+  },
+  roadsideCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    paddingVertical: 14,
+  },
+  roadsideCircle: {
+    width: 124,
+    height: 124,
+    borderRadius: 62,
+    backgroundColor: C.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: C.accent,
+    shadowOpacity: 0.35,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  roadsideTag: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: R.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   vQuickPillActive: {
     backgroundColor: C.accent,

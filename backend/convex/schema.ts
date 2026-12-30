@@ -12,7 +12,14 @@ import { v } from "convex/values";
 */
 
 const vehicleType = v.union(v.literal("car"), v.literal("suv"), v.literal("van_bus"), v.literal("truck"));
-const truckType = v.union(v.literal("wheel_lift"), v.literal("flatbed"), v.literal("heavy_duty"));
+const truckType = v.union(
+  v.literal("wheel_lift"),
+  v.literal("flatbed"),
+  v.literal("heavy_duty"),
+  v.literal("mechanic"),
+  v.literal("vulcanizer"),
+);
+const serviceType = v.union(v.literal("tow"), v.literal("mechanic"), v.literal("vulcanizer"));
 const problemType = v.union(
   v.literal("breakdown"), v.literal("accident"), v.literal("wont_start"),
   v.literal("flat_tyre"), v.literal("stuck"), v.literal("other"),
@@ -126,6 +133,7 @@ export default defineSchema({
     dropoff_lat: v.number(),
     dropoff_lng: v.number(),
     dropoff_address: v.string(),
+    service_type: v.optional(serviceType),
     vehicle_type: vehicleType,
     vehicle_desc: v.string(),
     problem_type: problemType,

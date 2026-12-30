@@ -7,13 +7,16 @@ import {
   naira,
   randomCode,
   roundNaira,
+  serviceLabel,
   vehicleLabel,
   VehicleType,
   TruckType,
+  ServiceType,
 } from "./lib";
 import { Doc, Id } from "./_generated/dataModel";
 
 const vehicleTypeValidator = v.union(v.literal("car"), v.literal("suv"), v.literal("van_bus"), v.literal("truck"));
+const serviceTypeValidator = v.union(v.literal("tow"), v.literal("mechanic"), v.literal("vulcanizer"));
 
 export const estimateFare = query({
   args: {
@@ -23,16 +26,19 @@ export const estimateFare = query({
     p_dropoff_lng: v.number(),
     p_vehicle_type: vehicleTypeValidator,
     p_wheels_roll: v.boolean(),
+    p_service_type: v.optional(serviceTypeValidator),
   },
   handler: async (ctx, args) => {
     let settings = await ctx.db.query("app_settings").first();
     const roadFactor = settings?.road_factor || 1.3;
     const floorPct = settings?.offer_floor_pct || 60;
+    const serviceType: ServiceType = (args.p_service_type as ServiceType) || "tow";
+    const isOnSite = serviceType === "mechanic" || serviceType === "vulcanizer";
 
-    const straightKm = haversineKm(args.p_pickup_lat, args.p_pickup_lng, args.p_dropoff_lat, args.p_dropoff_lng);
-    const distKm = Math.round(straightKm * roadFactor * 10) / 10;
+    const straightKm = isOnSite ? 0 : haversineKm(args.p_pickup_lat, args.p_pickup_lng, args.p_dropoff_lat, args.p_dropoff_lng);
+    const distKm = isOnSite ? 0 : Math.round(straightKm * roadFactor * 10) / 10;
 
-    const truckTypes = compatibleTruckTypes(args.p_vehicle_type as VehicleType, args.p_wheels_roll);
+    const truckTypes = compatibleTruckTypes(args.p_vehicle_type as VehicleType, args.p_wheels_roll, serviceType);
 
     const rates = await ctx.db.query("pricing_rates").collect();
     const matchingRates = rates.filter((r) => truckTypes.includes(r.truck_type as TruckType));
@@ -43,7 +49,7 @@ export const estimateFare = query({
       if (calc < minFareEst) minFareEst = calc;
     }
     if (minFareEst === Infinity) {
-      minFareEst = 25000;
+      minFareEst = serviceType === "vulcanizer" ? 4000 : serviceType === "mechanic" ? 8000 : 25000;
     }
 
     const recFare = roundNaira(minFareEst);
@@ -84,6 +90,7 @@ export const createTowRequest = mutation({
       dropoff_lat: v.number(),
       dropoff_lng: v.number(),
       dropoff_address: v.optional(v.string()),
+      service_type: v.optional(serviceTypeValidator),
       vehicle_type: vehicleTypeValidator,
       vehicle_desc: v.optional(v.string()),
       vehicle_make: v.optional(v.string()),
@@ -126,8 +133,10 @@ export const createTowRequest = mutation({
     if (activeReq) throw new Error("You already have an active tow request.");
 
     const p = args.p;
+    const serviceType: ServiceType = (p.service_type as ServiceType) || "tow";
+    const isOnSite = serviceType === "mechanic" || serviceType === "vulcanizer";
     const wheelsRoll = p.wheels_roll ?? true;
-    const truckTypes = compatibleTruckTypes(p.vehicle_type as VehicleType, wheelsRoll);
+    const truckTypes = compatibleTruckTypes(p.vehicle_type as VehicleType, wheelsRoll, serviceType);
 
     // Sequence for reference: TN-1049, etc.
     let seqCounter = await ctx.db
@@ -145,7 +154,10 @@ export const createTowRequest = mutation({
     // Calculate distance
     const settings = await ctx.db.query("app_settings").first();
     const roadFactor = settings?.road_factor || 1.3;
-    const distKm = Math.round(haversineKm(p.pickup_lat, p.pickup_lng, p.dropoff_lat, p.dropoff_lng) * roadFactor * 10) / 10;
+    const dropoffLat = isOnSite ? p.pickup_lat : p.dropoff_lat;
+    const dropoffLng = isOnSite ? p.pickup_lng : p.dropoff_lng;
+    const dropoffAddr = isOnSite ? (p.pickup_address || "On-site service") : (p.dropoff_address || "");
+    const distKm = isOnSite ? 0 : Math.round(haversineKm(p.pickup_lat, p.pickup_lng, dropoffLat, dropoffLng) * roadFactor * 10) / 10;
 
     const rates = await ctx.db.query("pricing_rates").collect();
     const matchingRates = rates.filter((r) => truckTypes.includes(r.truck_type as TruckType));
@@ -154,11 +166,12 @@ export const createTowRequest = mutation({
       const calc = Math.max(r.min_fare, r.base_fare + r.per_km * distKm);
       if (calc < minFareEst) minFareEst = calc;
     }
-    const recFare = roundNaira(minFareEst === Infinity ? 25000 : minFareEst);
+    const fallbackEst = serviceType === "vulcanizer" ? 4000 : serviceType === "mechanic" ? 8000 : 25000;
+    const recFare = roundNaira(minFareEst === Infinity ? fallbackEst : minFareEst);
     const fareFloor = roundNaira((recFare * (settings?.offer_floor_pct || 60)) / 100);
 
     if (p.offer_amount < fareFloor) {
-      throw new Error(`Your offer is too low. Minimum for this trip is ${naira(fareFloor)}.`);
+      throw new Error(`Your offer is too low. Minimum for this service is ${naira(fareFloor)}.`);
     }
 
     const desc = (
@@ -171,12 +184,13 @@ export const createTowRequest = mutation({
       ref,
       customer_id: userId,
       status: "open",
+      service_type: serviceType,
       pickup_lat: p.pickup_lat,
       pickup_lng: p.pickup_lng,
       pickup_address: p.pickup_address || "",
-      dropoff_lat: p.dropoff_lat,
-      dropoff_lng: p.dropoff_lng,
-      dropoff_address: p.dropoff_address || "",
+      dropoff_lat: dropoffLat,
+      dropoff_lng: dropoffLng,
+      dropoff_address: dropoffAddr,
       vehicle_type: p.vehicle_type,
       vehicle_desc: desc,
       problem_type: p.problem_type,
@@ -226,7 +240,7 @@ export const createTowRequest = mutation({
         await ctx.db.insert("notifications", {
           user_id: op.user_id,
           seq: now,
-          title: "New tow request nearby",
+          title: `New ${serviceLabel(serviceType).toLowerCase()} request nearby`,
           body: `${vehicleLabel(p.vehicle_type as VehicleType)} · ${naira(p.offer_amount)} offered`,
           data: { request_id: requestId, type: "new_request" },
         });

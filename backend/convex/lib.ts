@@ -27,9 +27,16 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
 }
 
 export type VehicleType = "car" | "suv" | "van_bus" | "truck";
-export type TruckType = "wheel_lift" | "flatbed" | "heavy_duty";
+export type TruckType = "wheel_lift" | "flatbed" | "heavy_duty" | "mechanic" | "vulcanizer";
+export type ServiceType = "tow" | "mechanic" | "vulcanizer";
 
-export function compatibleTruckTypes(vehicle: VehicleType, wheelsRoll: boolean): TruckType[] {
+export function compatibleTruckTypes(vehicle: VehicleType, wheelsRoll: boolean, serviceType: ServiceType = "tow"): TruckType[] {
+  if (serviceType === "mechanic") {
+    return ["mechanic"];
+  }
+  if (serviceType === "vulcanizer") {
+    return ["vulcanizer"];
+  }
   if (vehicle === "car" && wheelsRoll) {
     return ["wheel_lift", "flatbed", "heavy_duty"];
   }
@@ -37,6 +44,14 @@ export function compatibleTruckTypes(vehicle: VehicleType, wheelsRoll: boolean):
     return ["flatbed", "heavy_duty"];
   }
   return ["heavy_duty"];
+}
+
+export function serviceLabel(s?: ServiceType): string {
+  switch (s) {
+    case "mechanic": return "Mobile mechanic";
+    case "vulcanizer": return "Vulcanizer / tyre repair";
+    default: return "Tow truck";
+  }
 }
 
 export function roundNaira(amount: number): number {

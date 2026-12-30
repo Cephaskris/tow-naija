@@ -688,7 +688,13 @@ export const saveSettings = mutation({
 
 export const saveRate = mutation({
   args: {
-    truck_type: v.union(v.literal("wheel_lift"), v.literal("flatbed"), v.literal("heavy_duty")),
+    truck_type: v.union(
+      v.literal("wheel_lift"),
+      v.literal("flatbed"),
+      v.literal("heavy_duty"),
+      v.literal("mechanic"),
+      v.literal("vulcanizer"),
+    ),
     base_fare: v.number(),
     per_km: v.number(),
     min_fare: v.number(),
@@ -700,10 +706,12 @@ export const saveRate = mutation({
       .withIndex("by_truck", (q) => q.eq("truck_type", args.truck_type))
       .first();
 
-    const labels = {
+    const labels: Record<string, string> = {
       wheel_lift: "Wheel-lift (hook)",
       flatbed: "Flatbed",
       heavy_duty: "Heavy-duty",
+      mechanic: "Mobile Mechanic",
+      vulcanizer: "Vulcanizer / Tyre Repair",
     };
 
     if (existing) {

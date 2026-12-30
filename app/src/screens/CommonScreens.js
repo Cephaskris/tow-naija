@@ -40,8 +40,8 @@ export function Menu({ params }) {
     Linking.openURL(`tel:${phone.replace(/\s/g, '')}`).catch(() => toast.show(phone));
   };
   const updateSoftware = () => {
-    const apkUrl = settings?.apk_url || "https://charming-donkey-521.convex.cloud/api/storage/c819434e-68ae-4046-88e4-f9ce54e2768e";
-    const curVer = "1.3.0";
+    const apkUrl = settings?.apk_url || "https://charming-donkey-521.convex.cloud/api/storage/bcf7eebc-6ea0-4e73-aab4-22c92517a8c7";
+    const curVer = "1.3.1";
     const latest = settings?.latest_version || curVer;
     Alert.alert(
       'Update software',
@@ -73,8 +73,8 @@ export function Menu({ params }) {
         <Card tone="dark" onPress={switchMode} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <View style={styles.switchIcon}><Icon name={isOp ? 'mc:car-side' : 'mc:tow-truck'} size={20} /></View>
           <View style={{ flex: 1 }}>
-            <T v="bodyBold" color={C.white}>{isOp ? 'Switch to customer mode' : operator ? 'Switch to operator mode' : 'Own a tow truck?'}</T>
-            <T v="small" color="#B5B5B5">{isOp ? 'Request a tow for your own vehicle' : operator ? 'Receive tow requests and earn' : 'Become an operator and get jobs near you'}</T>
+            <T v="bodyBold" color={C.white}>{isOp ? 'Switch to customer mode' : operator ? 'Switch to provider mode' : 'Tow truck, mechanic or vulcanizer?'}</T>
+            <T v="small" color="#B5B5B5">{isOp ? 'Request a tow, mechanic or vulcanizer' : operator ? 'Receive nearby roadside jobs and earn' : 'Register as a provider and get jobs near you'}</T>
           </View>
           <Icon name="arrow-up-right" size={20} color={C.accent} />
         </Card>
@@ -89,7 +89,7 @@ export function Menu({ params }) {
           <MenuItem icon="log-out" label="Log out" danger onPress={out} last />
         </Card>
         <Gap h={20} />
-        <T v="small" muted center>Townaija · v1.2.8 · Made for Nigerian roads</T>
+        <T v="small" muted center>Townaija · v1.3.1 · Made for Nigerian roads</T>
       </Screen>
       {tab ? <TabBar items={isOp ? OPERATOR_TABS : CUSTOMER_TABS} active="Menu" onChange={(k) => nav.reset(k, { tab: true })} /> : null}
     </View>
