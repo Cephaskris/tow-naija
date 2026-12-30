@@ -40,8 +40,8 @@ export function Menu({ params }) {
     Linking.openURL(`tel:${phone.replace(/\s/g, '')}`).catch(() => toast.show(phone));
   };
   const updateSoftware = () => {
-    const apkUrl = settings?.apk_url || "https://charming-donkey-521.convex.cloud/api/storage/bcf7eebc-6ea0-4e73-aab4-22c92517a8c7";
-    const curVer = "1.3.1";
+    const apkUrl = settings?.apk_url || "https://charming-donkey-521.convex.cloud/api/storage/eaf8ba21-b366-4969-ac6e-5f0407ec1980";
+    const curVer = "1.3.2";
     const latest = settings?.latest_version || curVer;
     Alert.alert(
       'Update software',
@@ -89,7 +89,7 @@ export function Menu({ params }) {
           <MenuItem icon="log-out" label="Log out" danger onPress={out} last />
         </Card>
         <Gap h={20} />
-        <T v="small" muted center>Townaija · v1.3.1 · Made for Nigerian roads</T>
+        <T v="small" muted center>Townaija · v1.3.2 · Made for Nigerian roads</T>
       </Screen>
       {tab ? <TabBar items={isOp ? OPERATOR_TABS : CUSTOMER_TABS} active="Menu" onChange={(k) => nav.reset(k, { tab: true })} /> : null}
     </View>

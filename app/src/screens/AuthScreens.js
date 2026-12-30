@@ -15,16 +15,28 @@ const SLIDES = [
     sub: 'Pickup to your mechanic',
   },
   {
+    image: require('../../assets/welcome-4.jpg'),
+    badges: [['mc:wrench-outline', 'Mobile mechanic'], ['map-pin', 'Comes to you']],
+    title: 'Find a mobile mechanic',
+    sub: 'On-site engine, battery & breakdown repair',
+  },
+  {
+    image: require('../../assets/welcome-5.jpg'),
+    badges: [['mc:tire', 'Vulcanizer'], ['map-pin', 'On the spot']],
+    title: 'Vulcanizer & tyre repair',
+    sub: 'Flat tyre patching, spare change & air',
+  },
+  {
     image: require('../../assets/welcome-2.jpg'),
-    badges: [['users', 'Real offers'], ['star', 'Rated operators']],
-    title: 'Compare operators',
+    badges: [['users', 'Real offers'], ['star', 'Rated providers']],
+    title: 'Compare providers',
     sub: 'Price, rating and arrival time',
   },
   {
     image: require('../../assets/welcome-3.jpg'),
     badges: [['lock', 'Start code'], ['camera', 'Photo record']],
-    title: 'Tow with confidence',
-    sub: 'Nothing moves without your code',
+    title: 'Help with confidence',
+    sub: 'Nothing starts without your code',
   },
 ];
 
@@ -40,7 +52,7 @@ export function Welcome() {
       <>
         <Btn title="Get started" onPress={() => nav.push('Signup')} />
         <Btn title="I already have an account" variant="secondary" onPress={() => nav.push('Login')} />
-        <T v="small" muted center>Tow trucks on demand · Across Nigerian roads</T>
+        <T v="small" muted center>Tow trucks, mechanics & vulcanizers · Across Nigerian roads</T>
       </>
     }>
       <StatusBar style="dark" />

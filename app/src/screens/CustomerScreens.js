@@ -37,20 +37,18 @@ const SEARCH_CATALOG = [
 ];
 const ROADSIDE_CARDS = {
   mechanic: {
+    image: require('../../assets/welcome-4.jpg'),
     title: 'Mobile Mechanic',
     sub: 'Engine, battery, starter & on-site breakdown repair',
     badges: [['map-pin', 'Comes to you'], ['mc:wrench-outline', 'Verified mechanics']],
-    highlights: ['Jump-start & battery', 'Diagnostics & faults', 'On-site minor repairs'],
     cta: 'Request Mechanic',
-    icon: 'mc:wrench-outline',
   },
   vulcanizer: {
+    image: require('../../assets/welcome-5.jpg'),
     title: 'Vulcanizer / Tyre Repair',
     sub: 'Flat tyre patching, spare change & mobile air pump',
     badges: [['map-pin', 'Comes to you'], ['mc:tire', 'Mobile tyre care']],
-    highlights: ['Tubeless & tube patch', 'Spare tyre change', 'Mobile air inflation'],
     cta: 'Request Vulcanizer',
-    icon: 'mc:tire',
   },
 };
 
@@ -338,31 +336,21 @@ export function CustomerHome() {
                   <Pressable
                     onPress={() => start('car', service)}
                     style={({ pressed }) => [
-                      styles.roadsideCard,
-                      { minHeight: Math.min(cardH, 360) },
+                      styles.vCard,
+                      { height: cardH },
                       pressed && { opacity: 0.92, transform: [{ scale: 0.99 }] },
                     ]}
                     accessibilityRole="button"
                     accessibilityLabel={ROADSIDE_CARDS[service].cta}
                   >
-                    <Row gap={8} style={{ flexWrap: 'wrap' }}>
+                    <Image source={ROADSIDE_CARDS[service].image} style={styles.vBgImage} resizeMode="cover" />
+                    <View style={styles.vScrimTop} pointerEvents="none" />
+                    <Row gap={8} style={{ flexWrap: 'wrap', zIndex: 2 }}>
                       <Badge dark icon="tag" text={`from ${naira(from[service])}`} />
                       {ROADSIDE_CARDS[service].badges.map(([ic, tx]) => (
                         <Badge key={tx} dark icon={ic} text={tx} />
                       ))}
                     </Row>
-                    <View style={styles.roadsideCenter}>
-                      <View style={styles.roadsideCircle}>
-                        <Icon name={ROADSIDE_CARDS[service].icon} size={64} color={C.ink} />
-                      </View>
-                      <Row gap={8} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
-                        {ROADSIDE_CARDS[service].highlights.map((h) => (
-                          <View key={h} style={styles.roadsideTag}>
-                            <T v="tiny" color={C.white}>{h}</T>
-                          </View>
-                        ))}
-                      </Row>
-                    </View>
                     <View style={styles.vFoot}>
                       <View style={{ flex: 1 }}>
                         <T v="h3" color={C.white}>{ROADSIDE_CARDS[service].title}</T>
