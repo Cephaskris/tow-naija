@@ -17,7 +17,7 @@ if (root / "landing" / "assets").exists():
 env = lambda k, d="": os.environ.get(k, d).strip()
 
 page = (root / "landing" / "index.html").read_text(encoding="utf-8")
-apk_default = "https://charming-donkey-521.convex.cloud/api/storage/eaf8ba21-b366-4969-ac6e-5f0407ec1980"
+apk_default = "https://charming-donkey-521.convex.cloud/api/storage/dc7ac973-b8e8-41f8-9740-06ff08e14f27"
 page = page.replace('href="[YOUR APK LINK]"', f'href="{env("APK_URL", apk_default)}"')
 page = page.replace("[COMMISSION]", env("COMMISSION", "10"))
 for key, token in (("SUPPORT_PHONE", "[SUPPORT PHONE]"), ("SUPPORT_EMAIL", "[SUPPORT EMAIL]")):

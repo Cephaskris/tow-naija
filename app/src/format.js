@@ -59,6 +59,56 @@ export const STATUS = {
   expired: 'Expired',
 };
 
+export const MECHANIC_ISSUES = [
+  { value: 'wont_start', label: "Engine won't start", icon: 'mc:car-key' },
+  { value: 'breakdown', label: 'Battery / jump-start', icon: 'mc:car-battery' },
+  { value: 'overheat', label: 'Overheating / smoke', icon: 'mc:thermometer-alert', problem: 'breakdown' },
+  { value: 'belt', label: 'Belt / alternator', icon: 'mc:engine-outline', problem: 'breakdown' },
+  { value: 'brakes', label: 'Brakes / clutch', icon: 'mc:car-brake-alert', problem: 'breakdown' },
+  { value: 'other', label: 'Diagnostics / other', icon: 'mc:wrench-outline' },
+];
+
+export const VULCANIZER_ISSUES = [
+  { value: 'puncture', label: 'Flat tyre / puncture', icon: 'mc:tire', problem: 'flat_tyre' },
+  { value: 'spare', label: 'Swap to spare tyre', icon: 'mc:car-tire-alert', problem: 'flat_tyre' },
+  { value: 'air', label: 'Tyre needs air', icon: 'mc:gauge', problem: 'flat_tyre' },
+  { value: 'burst', label: 'Burst tyre', icon: 'mc:alert-circle-outline', problem: 'flat_tyre' },
+  { value: 'valve', label: 'Valve / rim leak', icon: 'mc:wrench-outline', problem: 'flat_tyre' },
+  { value: 'multiple', label: 'Multiple tyres', icon: 'mc:car-off', problem: 'flat_tyre' },
+];
+
+export function isOnSiteService(serviceType) {
+  return serviceType === 'mechanic' || serviceType === 'vulcanizer';
+}
+
+export function statusLabel(status, serviceType = 'tow') {
+  if (serviceType === 'mechanic') {
+    return {
+      open: 'Finding a mechanic',
+      matched: 'Mechanic on the way',
+      arrived: 'Mechanic has arrived',
+      in_progress: 'Repairing vehicle',
+      delivered: 'Repair finished',
+      completed: 'Completed',
+      cancelled: 'Cancelled',
+      expired: 'Expired',
+    }[status] || STATUS[status] || status;
+  }
+  if (serviceType === 'vulcanizer') {
+    return {
+      open: 'Finding a vulcanizer',
+      matched: 'Vulcanizer on the way',
+      arrived: 'Vulcanizer has arrived',
+      in_progress: 'Fixing tyre',
+      delivered: 'Tyre fixed',
+      completed: 'Completed',
+      cancelled: 'Cancelled',
+      expired: 'Expired',
+    }[status] || STATUS[status] || status;
+  }
+  return STATUS[status] || status;
+}
+
 export const ACTIVE = ['open', 'matched', 'arrived', 'in_progress', 'delivered'];
 
 export function ago(d) {

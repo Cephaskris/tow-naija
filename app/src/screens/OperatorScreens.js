@@ -9,7 +9,7 @@ import { rpc, select, supabase, publicPhotoUrl, isDemo } from '../supabase';
 import { currentPosition, directionsUrl } from '../geo';
 import { useLiveRefresh, useOperatorTracking } from '../hooks';
 import { C, F, R } from '../theme';
-import { ago, etaMinutes, firstName, km, naira, PROBLEM, SERVICE, SERVICE_ICON, shortDate, STATUS, TRUCK, TRUCK_ICON, TRUCK_INFO, VEHICLE, VEHICLE_ICON } from '../format';
+import { ago, etaMinutes, firstName, isOnSiteService, km, naira, PROBLEM, SERVICE, SERVICE_ICON, shortDate, STATUS, statusLabel, TRUCK, TRUCK_ICON, TRUCK_INFO, VEHICLE, VEHICLE_ICON } from '../format';
 import TowMap from '../components/TowMap';
 import PhotoPicker, { DocSlot, uploadPhoto, takeOrPick } from '../components/PhotoPicker';
 import {
@@ -382,7 +382,13 @@ export function OperatorHome() {
         <Gap h={6} />
         <Title
           title={`Hi ${firstName(profile?.full_name) || 'there'}!`}
-          sub={online ? (feed.length ? `${feed.length} tow request${feed.length > 1 ? 's' : ''} near you` : 'Waiting for tow requests nearby') : 'Go online to receive tow requests'}
+          sub={
+            online
+              ? (feed.length
+                ? `${feed.length} ${operator?.truck_type === 'mechanic' ? 'mechanic' : operator?.truck_type === 'vulcanizer' ? 'tyre repair' : 'tow'} request${feed.length > 1 ? 's' : ''} near you`
+                : `Waiting for ${operator?.truck_type === 'mechanic' ? 'mechanic' : operator?.truck_type === 'vulcanizer' ? 'tyre repair' : 'tow'} requests nearby`)
+              : `Go online to receive ${operator?.truck_type === 'mechanic' ? 'mechanic' : operator?.truck_type === 'vulcanizer' ? 'tyre repair' : 'tow'} requests`
+          }
         />
         <Gap h={16} />
         <View style={{ gap: 12 }}>
@@ -457,6 +463,8 @@ export function OperatorJob({ params }) {
   };
 
   const offer = Number(j.offer_amount);
+  const isOnSite = isOnSiteService(j.service_type);
+  const counterSteps = isOnSite ? [1000, 2000, 5000] : [2000, 5000, 10000];
   const lost = (myBid && ['rejected', 'expired', 'withdrawn'].includes(myBid.status)) || (status !== 'open' && myBid);
   const etas = [10, 20, 30, 45, 60];
   const etaPick = etas.reduce((a, b) => (Math.abs(b - eta) < Math.abs(a - eta) ? b : a));
@@ -471,7 +479,7 @@ export function OperatorJob({ params }) {
     ) : (
       <>
         <Row gap={8}>
-          {[2000, 5000, 10000].map((x) => <Btn key={x} small variant="secondary" title={`Counter ${naira(offer + x)}`} onPress={() => bid(offer + x)} loading={busy === offer + x} style={{ flex: 1, paddingHorizontal: 6 }} />)}
+          {counterSteps.map((x) => <Btn key={x} small variant="secondary" title={`Counter ${naira(offer + x)}`} onPress={() => bid(offer + x)} loading={busy === offer + x} style={{ flex: 1, paddingHorizontal: 6 }} />)}
         </Row>
         <SlideToConfirm label={`Slide to accept · ${naira(offer)}`} onConfirm={() => bid(offer)} loading={busy === offer} />
       </>
@@ -479,9 +487,17 @@ export function OperatorJob({ params }) {
 
   return (
     <Screen footer={footer}>
-      <TopBar onBack={nav.pop} right={<Badge icon="map-pin" text={km(j.pickup_distance_km)} />} />
-      <Title title={j.vehicle_desc || VEHICLE[j.vehicle_type]} sub={`${PROBLEM[j.problem_type]} · ${j.ref}`} />
-      {lost ? <><Gap h={10} /><Card tone="soft" style={{ backgroundColor: C.white }}><T v="bodyBold">{status !== 'open' ? 'The customer chose another operator.' : 'This offer is no longer active.'}</T></Card></> : null}
+      <TopBar
+        onBack={nav.pop}
+        right={
+          <Row gap={6}>
+            {isOnSite ? <Badge icon={SERVICE_ICON[j.service_type]} text={SERVICE[j.service_type]} /> : null}
+            <Badge icon="map-pin" text={km(j.pickup_distance_km)} />
+          </Row>
+        }
+      />
+      <Title title={j.vehicle_desc || VEHICLE[j.vehicle_type]} sub={`${isOnSite ? SERVICE[j.service_type] : PROBLEM[j.problem_type]} · ${j.ref}`} />
+      {lost ? <><Gap h={10} /><Card tone="soft" style={{ backgroundColor: C.white }}><T v="bodyBold">{status !== 'open' ? 'The customer chose another provider.' : 'This offer is no longer active.'}</T></Card></> : null}
       <View style={styles.art}>
         {j.photo_paths?.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
@@ -490,17 +506,17 @@ export function OperatorJob({ params }) {
         ) : (
           <View style={styles.artCircleWrap}>
             <View style={styles.artCircle} />
-            <Icon name={VEHICLE_ICON[j.vehicle_type]} size={140} />
+            <Icon name={isOnSite ? SERVICE_ICON[j.service_type] : VEHICLE_ICON[j.vehicle_type]} size={120} />
           </View>
         )}
       </View>
       <TileRow scroll>
         <Tile icon="₦" label="Offer" value={naira(offer)} />
-        <Tile icon="map-pin" label="To pickup" value={km(j.pickup_distance_km)} />
-        <Tile icon="navigation" label="Tow" value={km(j.distance_km)} />
+        <Tile icon="map-pin" label="Distance" value={km(j.pickup_distance_km)} />
+        <Tile icon="navigation" label={isOnSite ? 'Type' : 'Tow'} value={isOnSite ? 'On-site' : km(j.distance_km)} />
         <Tile icon={j.payment_method === 'transfer' ? 'repeat' : 'dollar-sign'} label="Payment" value={j.payment_method === 'transfer' ? 'Transfer' : 'Cash'} />
-        <Tile icon="mc:tire" label="Wheels" value={j.wheels_roll ? 'Roll' : 'Locked'} />
-        <Tile icon="key" label="Keys" value={j.keys_available ? 'Yes' : 'No'} />
+        {!isOnSite ? <Tile icon="mc:tire" label="Wheels" value={j.wheels_roll ? 'Roll' : 'Locked'} /> : null}
+        {!isOnSite ? <Tile icon="key" label="Keys" value={j.keys_available ? 'Yes' : 'No'} /> : null}
       </TileRow>
       <Gap h={12} />
       <Card style={{ gap: 12 }}>
@@ -513,12 +529,14 @@ export function OperatorJob({ params }) {
         </Row>
         <View style={styles.routeMini}>
           <View style={styles.dotSm} />
-          <T v="small" style={{ flex: 1 }} numberOfLines={2}>{j.pickup_address}</T>
+          <T v="small" style={{ flex: 1 }} numberOfLines={2}>{isOnSite ? `Customer location · ${j.pickup_address}` : j.pickup_address}</T>
         </View>
-        <View style={styles.routeMini}>
-          <View style={[styles.dotSm, { borderRadius: 3, backgroundColor: C.accent, borderWidth: 1, borderColor: C.ink }]} />
-          <T v="small" style={{ flex: 1 }} numberOfLines={2}>{j.dropoff_address}</T>
-        </View>
+        {!isOnSite ? (
+          <View style={styles.routeMini}>
+            <View style={[styles.dotSm, { borderRadius: 3, backgroundColor: C.accent, borderWidth: 1, borderColor: C.ink }]} />
+            <T v="small" style={{ flex: 1 }} numberOfLines={2}>{j.dropoff_address}</T>
+          </View>
+        ) : null}
         {j.notes ? <View style={styles.note}><Icon name="message-circle" size={14} /><T v="small" style={{ flex: 1 }}>{j.notes}</T></View> : null}
       </Card>
       {!myBid && !lost ? (
@@ -572,26 +590,35 @@ export function OperatorActive({ params }) {
     setBusy(null);
   };
 
+  const isOnSite = isOnSiteService(job?.service_type);
+  const isVulc = job?.service_type === 'vulcanizer';
+
   const markers = useMemo(() => {
     if (!job) return [];
-    const m = [{ id: 'p', kind: 'pickup', lat: job.pickup_lat, lng: job.pickup_lng }, { id: 'd', kind: 'dropoff', lat: job.dropoff_lat, lng: job.dropoff_lng }];
+    const m = [{ id: 'p', kind: 'pickup', lat: job.pickup_lat, lng: job.pickup_lng }];
+    if (!isOnSite) m.push({ id: 'd', kind: 'dropoff', lat: job.dropoff_lat, lng: job.dropoff_lng });
     if (pos) m.push({ id: 'me', kind: 'truck', ...pos });
     return m;
-  }, [job, pos]);
+  }, [job, pos, isOnSite]);
   const camera = useMemo(() => {
     if (!job) return null;
+    if (isOnSite) {
+      return pos
+        ? { id: `${job.status}-onsite-pos`, fit: [[pos.lat, pos.lng], [job.pickup_lat, job.pickup_lng]], bottom: 480 }
+        : { id: `${job.status}-onsite`, lat: job.pickup_lat, lng: job.pickup_lng, zoom: 15, bottom: 480 };
+    }
     const target = job.status === 'matched' ? [job.pickup_lat, job.pickup_lng] : [job.dropoff_lat, job.dropoff_lng];
     const pts = pos ? [[pos.lat, pos.lng], target] : [[job.pickup_lat, job.pickup_lng], [job.dropoff_lat, job.dropoff_lng]];
     return { id: `${job.status}-${!!pos}`, fit: pts, bottom: 480 };
-  }, [job, pos]);
+  }, [job, pos, isOnSite]);
 
   if (!job) return <Loading text="Loading job…" />;
   const cust = job.customer || {};
   const navTo = (lat, lng) => Linking.openURL(directionsUrl(lat, lng)).catch(() => toast.show('Could not open maps', 'error'));
   const call = () => cust.phone && Linking.openURL(`tel:${cust.phone}`).catch(() => toast.show(cust.phone));
-  const cancel = () => Alert.alert('Cancel this job?', 'The customer goes back to choosing another operator. Cancellations affect your standing.', [
+  const cancel = () => Alert.alert('Cancel this job?', 'The customer goes back to choosing another provider. Cancellations affect your standing.', [
     { text: 'Keep job', style: 'cancel' },
-    { text: 'Truck problem', onPress: () => act('cancel', () => rpc('cancel_request', { p_request: id, p_reason: 'Truck problem' })).then(() => nav.reset('OperatorHome')) },
+    { text: isOnSite ? 'Cannot make it' : 'Truck problem', onPress: () => act('cancel', () => rpc('cancel_request', { p_request: id, p_reason: isOnSite ? 'Cannot make it' : 'Truck problem' })).then(() => nav.reset('OperatorHome')) },
     { text: 'Customer unreachable', style: 'destructive', onPress: () => act('cancel', () => rpc('cancel_request', { p_request: id, p_reason: 'Customer unreachable' })).then(() => nav.reset('OperatorHome')) },
   ]);
   const done = () => { refresh(); nav.reset('OperatorHome'); };
@@ -616,10 +643,10 @@ export function OperatorActive({ params }) {
   let content;
   if (job.status === 'matched') {
     content = (<>
-      {header('Head to pickup', job.pickup_address)}
+      {header(isOnSite ? 'Head to customer' : 'Head to pickup', job.pickup_address)}
       {stats}
       <Row gap={10}>
-        <Btn title="Navigate" icon="navigation" variant="dark" onPress={() => navTo(job.pickup_lat, job.pickup_lng)} style={{ flex: 1 }} />
+        <Btn title={isOnSite ? 'Navigate to vehicle' : 'Navigate'} icon="navigation" variant="dark" onPress={() => navTo(job.pickup_lat, job.pickup_lng)} style={{ flex: 1 }} />
         <RoundBtn name="x" label="Cancel job" onPress={cancel} size={56} style={{ backgroundColor: C.soft }} />
       </Row>
       <SlideToConfirm label="Slide when you arrive" icon="map-pin" endIcon="flag" onConfirm={() => act('arrive', () => rpc('mark_arrived', { p_request: id }), 'Customer notified')} loading={busy === 'arrive'} />
@@ -627,25 +654,43 @@ export function OperatorActive({ params }) {
   } else if (job.status === 'arrived') {
     const uploading = pickupPhotos.some((p) => p.uploading);
     content = (<>
-      {header('Inspect and photograph', 'Photos of the vehicle protect you if there is a damage claim')}
-      <PhotoPicker items={pickupPhotos} setItems={setPickupPhotos} uid={uid} max={4} cameraOnly label="Condition photo" onError={(m) => toast.show(m, 'error')} tileSize={78} />
+      {header(
+        isVulc ? 'Inspect tyre & verify' : isOnSite ? 'Inspect vehicle & verify' : 'Inspect and photograph',
+        isOnSite ? 'Snap a quick before photo and enter the customer start code to begin work' : 'Photos of the vehicle protect you if there is a damage claim'
+      )}
+      <PhotoPicker items={pickupPhotos} setItems={setPickupPhotos} uid={uid} max={4} cameraOnly label={isOnSite ? 'Before photo' : 'Condition photo'} onError={(m) => toast.show(m, 'error')} tileSize={78} />
       <View style={{ gap: 8 }}>
         <T v="label">Customer's 4-digit start code</T>
         <TextInput value={code} onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" maxLength={4} placeholder="• • • •" placeholderTextColor={C.faint} style={styles.codeInput} accessibilityLabel="Start code" />
       </View>
-      <SlideToConfirm label="Slide to start the tow" icon="lock" endIcon="mc:tow-truck" disabled={code.length !== 4 || !pickupPhotos.length || uploading} loading={busy === 'start'}
-        onConfirm={() => act('start', () => rpc('start_job', { p_request: id, p_code: code, p_photos: pickupPhotos.map((p) => p.path) }), 'Tow started')} />
+      <SlideToConfirm
+        label={isVulc ? 'Slide to start tyre fix' : isOnSite ? 'Slide to start repair' : 'Slide to start the tow'}
+        icon="lock"
+        endIcon={isOnSite ? SERVICE_ICON[job.service_type] : 'mc:tow-truck'}
+        disabled={code.length !== 4 || !pickupPhotos.length || uploading}
+        loading={busy === 'start'}
+        onConfirm={() => act('start', () => rpc('start_job', { p_request: id, p_code: code, p_photos: pickupPhotos.map((p) => p.path) }), isOnSite ? 'Work started' : 'Tow started')}
+      />
       <Btn small variant="ghost" title="Cancel job" onPress={cancel} />
     </>);
   } else if (job.status === 'in_progress') {
     const uploading = dropPhotos.some((p) => p.uploading);
     content = (<>
-      {header('Tow to drop-off', job.dropoff_address)}
-      <Btn title="Navigate to drop-off" icon="navigation" variant="dark" onPress={() => navTo(job.dropoff_lat, job.dropoff_lng)} />
-      <T v="label">Photo at drop-off</T>
-      <PhotoPicker items={dropPhotos} setItems={setDropPhotos} uid={uid} max={3} cameraOnly label="Drop-off photo" onError={(m) => toast.show(m, 'error')} tileSize={78} />
-      <SlideToConfirm label="Slide when delivered" icon="flag" endIcon="check" disabled={!dropPhotos.length || uploading} loading={busy === 'deliver'}
-        onConfirm={() => act('deliver', () => rpc('mark_delivered', { p_request: id, p_photos: dropPhotos.map((p) => p.path) }), 'Customer asked to confirm')} />
+      {header(
+        isVulc ? 'Fixing tyre on-site' : isOnSite ? 'Repair in progress' : 'Tow to drop-off',
+        isOnSite ? `${job.vehicle_desc || VEHICLE[job.vehicle_type]} · ${job.pickup_address}` : job.dropoff_address
+      )}
+      {!isOnSite ? <Btn title="Navigate to drop-off" icon="navigation" variant="dark" onPress={() => navTo(job.dropoff_lat, job.dropoff_lng)} /> : null}
+      <T v="label">{isVulc ? 'Photo of fixed tyre' : isOnSite ? 'Photo of completed repair' : 'Photo at drop-off'}</T>
+      <PhotoPicker items={dropPhotos} setItems={setDropPhotos} uid={uid} max={3} cameraOnly label={isOnSite ? 'After photo' : 'Drop-off photo'} onError={(m) => toast.show(m, 'error')} tileSize={78} />
+      <SlideToConfirm
+        label={isVulc ? 'Slide when tyre is fixed' : isOnSite ? 'Slide when repair is done' : 'Slide when delivered'}
+        icon="flag"
+        endIcon="check"
+        disabled={!dropPhotos.length || uploading}
+        loading={busy === 'deliver'}
+        onConfirm={() => act('deliver', () => rpc('mark_delivered', { p_request: id, p_photos: dropPhotos.map((p) => p.path) }), 'Customer asked to confirm')}
+      />
       <Btn small variant="ghost" title="Report a problem" onPress={() => nav.push('Report', { id, role: 'operator' })} />
     </>);
   } else if (job.status === 'delivered') {
@@ -676,17 +721,17 @@ export function OperatorActive({ params }) {
     </>);
   } else {
     content = (<>
-      {header(STATUS[job.status], job.cancel_reason || 'This job is closed.')}
+      {header(statusLabel(job.status, job.service_type), job.cancel_reason || 'This job is closed.')}
       <Btn title="Back to jobs" onPress={done} />
     </>);
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <TowMap markers={markers} route={[[job.pickup_lat, job.pickup_lng], [job.dropoff_lat, job.dropoff_lng]]} camera={camera} />
+      <TowMap markers={markers} route={isOnSite ? null : [[job.pickup_lat, job.pickup_lng], [job.dropoff_lat, job.dropoff_lng]]} camera={camera} />
       <View style={[styles.floatTop, { top: ins.top + 10 }]}>
         <RoundBtn name="arrow-left" label="Back" float onPress={() => (nav.canGoBack() ? nav.pop() : nav.reset('OperatorHome'))} />
-        <View style={[styles.refPill, styles.float]}><T v="label" numberOfLines={1}>{job.ref} · {STATUS[job.status]}</T></View>
+        <View style={[styles.refPill, styles.float]}><T v="label" numberOfLines={1}>{job.ref} · {statusLabel(job.status, job.service_type)}</T></View>
         <RoundBtn name="refresh-cw" label="Refresh" float onPress={load} />
       </View>
       <Sheet style={{ maxHeight: '72%' }}>

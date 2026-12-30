@@ -8,7 +8,7 @@ import { rpc, publicPhotoUrl, supabase, isDemo } from '../supabase';
 import { currentPosition, distanceKm, reverseGeocode, searchPlaces } from '../geo';
 import { useLiveRefresh } from '../hooks';
 import { C, F, R } from '../theme';
-import { naira, km, PROBLEM, PROBLEM_ICON, SERVICE, SERVICE_ICON, SERVICE_SUB, STATUS, TRUCK, TRUCK_ICON, VEHICLE, VEHICLE_ICON, firstName, minutesLeft, etaMinutes } from '../format';
+import { naira, km, isOnSiteService, MECHANIC_ISSUES, VULCANIZER_ISSUES, PROBLEM, PROBLEM_ICON, SERVICE, SERVICE_ICON, SERVICE_SUB, STATUS, statusLabel, TRUCK, TRUCK_ICON, VEHICLE, VEHICLE_ICON, firstName, minutesLeft, etaMinutes } from '../format';
 import TowMap from '../components/TowMap';
 import PhotoPicker from '../components/PhotoPicker';
 import {
@@ -123,19 +123,20 @@ export function CustomerHome() {
   const markers = useMemo(() => (me ? [{ id: 'me', kind: 'me', ...me }] : []), [me]);
   const toggle = <Segmented value={view} onChange={setView} options={[{ value: 'cards', icon: 'layers', label: 'Vehicle cards' }, { value: 'map', icon: 'map', label: 'Map' }]} />;
 
+  const activeOnSite = active && isOnSiteService(active.service_type);
   const activeCard = active ? (
     <Card onPress={() => nav.push('RequestLive', { id: active.id })} style={{ gap: 14 }}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <Badge icon="activity" text={`Your tow · ${active.ref}`} />
-        <ArrowBtn label="Open your tow" onPress={() => nav.push('RequestLive', { id: active.id })} />
+        <Badge icon={activeOnSite ? SERVICE_ICON[active.service_type] : 'activity'} text={`${activeOnSite ? SERVICE[active.service_type] : 'Your tow'} · ${active.ref}`} />
+        <ArrowBtn label="Open your request" onPress={() => nav.push('RequestLive', { id: active.id })} />
       </Row>
       <View style={{ gap: 2 }}>
-        <T v="h2">{STATUS[active.status]}</T>
-        <T muted numberOfLines={1}>{active.pickup_address} → {active.dropoff_address}</T>
+        <T v="h2">{statusLabel(active.status, active.service_type)}</T>
+        <T muted numberOfLines={1}>{activeOnSite ? active.pickup_address : `${active.pickup_address} → ${active.dropoff_address}`}</T>
       </View>
       <TileRow>
         <Tile tone="soft" icon="₦" label={active.final_price ? 'Agreed' : 'Offer'} value={naira(active.final_price || active.offer_amount)} />
-        <Tile tone="soft" icon="navigation" label="Distance" value={km(active.distance_km)} />
+        <Tile tone="soft" icon="navigation" label={activeOnSite ? 'Service' : 'Distance'} value={activeOnSite ? 'On-site' : km(active.distance_km)} />
       </TileRow>
     </Card>
   ) : null;
@@ -492,13 +493,14 @@ export function NewRequest({ params }) {
   const { uid } = useAuth();
   const [step, setStep] = useState(1);
   const [serviceType, setServiceType] = useState(params.service || 'tow');
-  const isOnSite = serviceType === 'mechanic' || serviceType === 'vulcanizer';
+  const isOnSite = isOnSiteService(serviceType);
   const [pickup, setPickup] = useState(params.pickup || null);
   const [dropoff, setDropoff] = useState(null);
+  const [issueChoice, setIssueChoice] = useState(params.service === 'vulcanizer' ? 'puncture' : params.service === 'mechanic' ? 'wont_start' : 'breakdown');
   const [v, setV] = useState({
     vehicle_type: params.vehicle || 'car',
     vehicle_desc: '',
-    problem_type: params.service === 'vulcanizer' ? 'flat_tyre' : 'breakdown',
+    problem_type: params.service === 'vulcanizer' ? 'flat_tyre' : params.service === 'mechanic' ? 'wont_start' : 'breakdown',
     wheels_roll: true,
     keys_available: true,
     notes: '',
@@ -514,8 +516,23 @@ export function NewRequest({ params }) {
 
   const switchService = (nextSvc) => {
     setServiceType(nextSvc);
-    if (nextSvc === 'vulcanizer') set('problem_type', 'flat_tyre');
-    else if (nextSvc === 'mechanic' && v.problem_type === 'flat_tyre') set('problem_type', 'breakdown');
+    if (nextSvc === 'vulcanizer') {
+      setIssueChoice('puncture');
+      set('problem_type', 'flat_tyre');
+    } else if (nextSvc === 'mechanic') {
+      setIssueChoice('wont_start');
+      set('problem_type', 'wont_start');
+    } else {
+      setIssueChoice('breakdown');
+      set('problem_type', 'breakdown');
+    }
+  };
+
+  const activeIssueOptions = serviceType === 'mechanic' ? MECHANIC_ISSUES : serviceType === 'vulcanizer' ? VULCANIZER_ISSUES : PROBLEM_OPTIONS;
+  const selectIssue = (val) => {
+    setIssueChoice(val);
+    const opt = activeIssueOptions.find((o) => o.value === val);
+    set('problem_type', opt?.problem || val);
   };
 
   const estimate = useCallback(async () => {
@@ -560,13 +577,18 @@ export function NewRequest({ params }) {
     if (offer < est.fare_floor) { toast.show(`Lowest offer for this service is ${naira(est.fare_floor)}.`, 'error'); return; }
     setBusy(true);
     const dest = isOnSite ? pickup : dropoff;
+    const selectedOpt = activeIssueOptions.find((o) => o.value === issueChoice);
+    const issuePrefix = isOnSite && selectedOpt ? `[${selectedOpt.label}] ` : '';
+    const fullNotes = `${issuePrefix}${(v.notes || '').trim()}`.trim();
     try {
       const id = await rpc('create_tow_request', {
         p: {
           service_type: serviceType,
           pickup_lat: pickup.lat, pickup_lng: pickup.lng, pickup_address: pickup.address || '',
           dropoff_lat: dest.lat, dropoff_lng: dest.lng, dropoff_address: isOnSite ? (pickup.address || 'On-site service') : (dest.address || ''),
-          ...v, photo_paths: photos.filter((p) => p.path).map((p) => p.path), offer_amount: offer, payment_method: payment,
+          ...v,
+          notes: fullNotes,
+          photo_paths: photos.filter((p) => p.path).map((p) => p.path), offer_amount: offer, payment_method: payment,
         },
       });
       nav.resetTo([['CustomerHome'], ['RequestLive', { id }]]);
@@ -648,7 +670,10 @@ export function NewRequest({ params }) {
         <View style={{ gap: 20 }}>
           <View style={{ gap: 10 }}><T v="label">Vehicle type</T><OptionTiles options={VEHICLE_OPTIONS} value={v.vehicle_type} onChange={(x) => set('vehicle_type', x)} /></View>
           <Field label="Make and model" icon="edit-2" value={v.vehicle_desc} onChangeText={(x) => set('vehicle_desc', x)} placeholder="e.g. Toyota Corolla 2012, black" />
-          <View style={{ gap: 10 }}><T v="label">What happened?</T><Choices options={PROBLEM_OPTIONS} value={v.problem_type} onChange={(x) => set('problem_type', x)} /></View>
+          <View style={{ gap: 10 }}>
+            <T v="label">{serviceType === 'vulcanizer' ? 'What tyre help do you need?' : serviceType === 'mechanic' ? 'What seems to be the fault?' : 'What happened?'}</T>
+            <Choices options={activeIssueOptions} value={issueChoice} onChange={selectIssue} />
+          </View>
           {!isOnSite ? (
             <Card style={{ gap: 0, paddingVertical: 8 }}>
               <ToggleRow icon="mc:tire" label="Can the wheels roll?" hint="If not, only flatbed trucks are sent." value={v.wheels_roll} onValueChange={(x) => set('wheels_roll', x)} />
@@ -740,33 +765,45 @@ export function RequestLive({ params }) {
     setBusy(null);
   };
 
+  const isOnSite = isOnSiteService(job?.service_type);
+  const isVulc = job?.service_type === 'vulcanizer';
+  const roleWord = isVulc ? 'vulcanizer' : job?.service_type === 'mechanic' ? 'mechanic' : 'operator';
+
   const markers = useMemo(() => {
     if (!job) return [];
-    const m = [{ id: 'p', kind: 'pickup', lat: job.pickup_lat, lng: job.pickup_lng }, { id: 'd', kind: 'dropoff', lat: job.dropoff_lat, lng: job.dropoff_lng }];
+    const m = [{ id: 'p', kind: 'pickup', lat: job.pickup_lat, lng: job.pickup_lng }];
+    if (!isOnSite) m.push({ id: 'd', kind: 'dropoff', lat: job.dropoff_lat, lng: job.dropoff_lng });
     if (job.tracking) m.push({ id: 't', kind: 'truck', lat: job.tracking.lat, lng: job.tracking.lng });
     return m;
-  }, [job]);
-  const route = useMemo(() => (job ? [[job.pickup_lat, job.pickup_lng], [job.dropoff_lat, job.dropoff_lng]] : null), [job]);
+  }, [job, isOnSite]);
+  const route = useMemo(() => (job && !isOnSite ? [[job.pickup_lat, job.pickup_lng], [job.dropoff_lat, job.dropoff_lng]] : null), [job, isOnSite]);
   const camera = useMemo(() => {
     if (!job) return null;
+    if (isOnSite) {
+      const pts = [[job.pickup_lat, job.pickup_lng]];
+      if (job.tracking && ['matched', 'arrived', 'in_progress'].includes(job.status)) pts.push([job.tracking.lat, job.tracking.lng]);
+      return pts.length > 1
+        ? { id: `${job.status}-${!!job.tracking}`, fit: pts, bottom: 470 }
+        : { id: `${job.status}-single`, lat: job.pickup_lat, lng: job.pickup_lng, zoom: 15, bottom: 470 };
+    }
     const pts = [[job.pickup_lat, job.pickup_lng], [job.dropoff_lat, job.dropoff_lng]];
     if (job.tracking && ['matched', 'arrived'].includes(job.status)) pts.push([job.tracking.lat, job.tracking.lng]);
     return { id: `${job.status}-${!!job.tracking}`, fit: pts, bottom: 470 };
-  }, [job]);
+  }, [job, isOnSite]);
 
-  if (!job) return error ? <Screen><TopBar onBack={nav.pop} title="Couldn't load" sub={error} /></Screen> : <Loading text="Loading your tow…" />;
+  if (!job) return error ? <Screen><TopBar onBack={nav.pop} title="Couldn't load" sub={error} /></Screen> : <Loading text="Loading your request…" />;
 
   const op = job.operator;
-  const cancel = () => Alert.alert('Cancel this request?', job.status === 'open' ? 'Operators will stop seeing it.' : 'Your operator is on the way. Please only cancel if you must.', [
+  const cancel = () => Alert.alert('Cancel this request?', job.status === 'open' ? `Nearby ${roleWord}s will stop seeing it.` : `Your ${roleWord} is on the way. Please only cancel if you must.`, [
     { text: 'Keep it', style: 'cancel' },
     { text: 'Taking too long', onPress: () => act('cancel', () => rpc('cancel_request', { p_request: id, p_reason: 'Taking too long' }), 'Request cancelled') },
     { text: 'No longer needed', style: 'destructive', onPress: () => act('cancel', () => rpc('cancel_request', { p_request: id, p_reason: 'No longer needed' }), 'Request cancelled') },
   ]);
-  const accept = (b) => Alert.alert(`Accept ${naira(b.amount)}?`, `${b.operator_name} will head to your vehicle now.`, [
+  const accept = (b) => Alert.alert(`Accept ${naira(b.amount)}?`, `${b.operator_name} will head to your location now.`, [
     { text: 'Not yet', style: 'cancel' },
     { text: 'Accept', onPress: () => act(b.id, () => rpc('accept_bid', { p_bid: b.id }), `${firstName(b.operator_name)} is on the way`) },
   ]);
-  const raise = (by) => act('raise', () => rpc('raise_offer', { p_request: id, p_amount: Number(job.offer_amount) + by }), 'Offer raised. Operators notified.');
+  const raise = (by) => act('raise', () => rpc('raise_offer', { p_request: id, p_amount: Number(job.offer_amount) + by }), `Offer raised. Nearby ${roleWord}s notified.`);
   const call = (phone) => Linking.openURL(`tel:${phone}`).catch(() => toast.show(phone));
   const left = minutesLeft(job.expires_at);
   const opKm = job.tracking ? distanceKm({ lat: job.tracking.lat, lng: job.tracking.lng }, { lat: job.pickup_lat, lng: job.pickup_lng }) * 1.3 : null;
@@ -777,7 +814,7 @@ export function RequestLive({ params }) {
       <>
         <Row style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <T v="h2">{bids.length ? `${bids.length} offer${bids.length > 1 ? 's' : ''}` : 'Finding operators'}</T>
+            <T v="h2">{bids.length ? `${bids.length} offer${bids.length > 1 ? 's' : ''}` : statusLabel('open', job.service_type)}</T>
             <T muted>Your offer {naira(job.offer_amount)}{left != null ? ` · ${left} min left` : ''}</T>
           </View>
           <Pulse />
@@ -803,10 +840,10 @@ export function RequestLive({ params }) {
             </Row>
           </View>
         ))}
-        {!bids.length ? <T v="small" muted>Nearby operators have been notified. Offers usually arrive within a few minutes.</T> : null}
+        {!bids.length ? <T v="small" muted>Nearby {roleWord}s have been notified. Offers usually arrive within a few minutes.</T> : null}
         <Row gap={8}>
-          <Btn small variant="soft" title="+ ₦2,000" onPress={() => raise(2000)} loading={busy === 'raise'} style={{ flex: 1 }} />
-          <Btn small variant="soft" title="+ ₦5,000" onPress={() => raise(5000)} style={{ flex: 1 }} />
+          <Btn small variant="soft" title={isOnSite ? '+ ₦1,000' : '+ ₦2,000'} onPress={() => raise(isOnSite ? 1000 : 2000)} loading={busy === 'raise'} style={{ flex: 1 }} />
+          <Btn small variant="soft" title={isOnSite ? '+ ₦2,000' : '+ ₦5,000'} onPress={() => raise(isOnSite ? 2000 : 5000)} style={{ flex: 1 }} />
           <RoundBtn name="x" label="Cancel request" onPress={cancel} style={{ backgroundColor: C.soft }} />
         </Row>
       </>
@@ -815,13 +852,13 @@ export function RequestLive({ params }) {
     const headline = {
       matched: `${firstName(op?.name)} is on the way`,
       arrived: `${firstName(op?.name)} has arrived`,
-      in_progress: 'Towing your vehicle',
-      delivered: 'Vehicle delivered',
+      in_progress: isVulc ? 'Fixing your tyre on-site' : job.service_type === 'mechanic' ? 'Inspecting & fixing your car' : 'Towing your vehicle',
+      delivered: isVulc ? 'Tyre fixed' : job.service_type === 'mechanic' ? 'Repair finished' : 'Vehicle delivered',
     }[job.status];
     const sub = {
-      matched: opKm != null ? `About ${etaMinutes(opKm)} min · ${km(opKm)} away` : 'Watch for the yellow truck on the map',
-      arrived: 'Check the vehicle together, then share your start code',
-      in_progress: `Heading to ${job.dropoff_address}`,
+      matched: opKm != null ? `About ${etaMinutes(opKm)} min · ${km(opKm)} away` : (isOnSite ? `Watch your ${roleWord} approach on the map` : 'Watch for the yellow truck on the map'),
+      arrived: isOnSite ? `Meet ${firstName(op?.name)} at your vehicle, then share your start code to begin` : 'Check the vehicle together, then share your start code',
+      in_progress: isOnSite ? `Working at ${job.pickup_address}` : `Heading to ${job.dropoff_address}`,
       delivered: `Pay ${naira(job.final_price)} by ${job.payment_method === 'transfer' ? 'transfer' : 'cash'}, then confirm`,
     }[job.status];
     content = (
@@ -831,7 +868,7 @@ export function RequestLive({ params }) {
             <T v="h2">{headline}</T>
             <T muted numberOfLines={2}>{sub}</T>
           </View>
-          {op?.phone ? <RoundBtn name="phone" label="Call operator" active onPress={() => call(op.phone)} /> : null}
+          {op?.phone ? <RoundBtn name="phone" label={`Call ${roleWord}`} active onPress={() => call(op.phone)} /> : null}
         </Row>
         {op ? (
           <Row>
@@ -845,14 +882,14 @@ export function RequestLive({ params }) {
         ) : null}
         <TileRow>
           <Tile tone="soft" icon="₦" label="Price" value={naira(job.final_price)} />
-          <Tile tone="soft" icon={TRUCK_ICON[op?.truck_type] || 'mc:tow-truck'} label="Truck" value={TRUCK[op?.truck_type] || '—'} />
-          <Tile tone="soft" icon="navigation" label="Tow" value={km(job.distance_km)} />
+          <Tile tone="soft" icon={TRUCK_ICON[op?.truck_type] || 'mc:tow-truck'} label={isOnSite ? 'Service' : 'Truck'} value={TRUCK[op?.truck_type] || '—'} />
+          <Tile tone="soft" icon="navigation" label={isOnSite ? 'Location' : 'Tow'} value={isOnSite ? 'On-site' : km(job.distance_km)} />
         </TileRow>
         {['matched', 'arrived'].includes(job.status) ? (
           <View style={[styles.codeCard, job.status === 'arrived' && { backgroundColor: C.accent }]}>
             <View style={{ flex: 1 }}>
               <T v="small" muted={job.status !== 'arrived'}>Your start code</T>
-              <T v="tiny" muted={job.status !== 'arrived'}>Share only after checking the plate</T>
+              <T v="tiny" muted={job.status !== 'arrived'}>{isOnSite ? 'Share only when the technician arrives to begin' : 'Share only after checking the plate'}</T>
             </View>
             <T style={styles.code}>{job.start_code}</T>
           </View>
@@ -861,7 +898,7 @@ export function RequestLive({ params }) {
           <Row gap={8}>{job.delivery_photo_paths.map((p) => <Image key={p} source={{ uri: publicPhotoUrl(p) }} style={styles.thumb} />)}</Row>
         ) : null}
         {job.status === 'delivered'
-          ? <SlideToConfirm label="Slide to confirm delivery" onConfirm={() => act('confirm', () => rpc('confirm_delivery', { p_request: id }), 'Thanks! Tow completed')} loading={busy === 'confirm'} icon="check" endIcon="flag" />
+          ? <SlideToConfirm label={isVulc ? 'Slide to confirm tyre fix' : job.service_type === 'mechanic' ? 'Slide to confirm repair' : 'Slide to confirm delivery'} onConfirm={() => act('confirm', () => rpc('confirm_delivery', { p_request: id }), isOnSite ? 'Thanks! Service completed' : 'Thanks! Tow completed')} loading={busy === 'confirm'} icon="check" endIcon="flag" />
           : null}
         <Row gap={8}>
           {['matched', 'arrived'].includes(job.status) ? <Btn small variant="soft" title="Cancel" onPress={cancel} loading={busy === 'cancel'} style={{ flex: 1 }} /> : null}
@@ -874,15 +911,15 @@ export function RequestLive({ params }) {
       <>
         <Row>
           <View style={styles.doneIcon}><Icon name="check" size={22} /></View>
-          <View style={{ flex: 1 }}><T v="h2">Tow completed</T><T muted>{job.ref}</T></View>
+          <View style={{ flex: 1 }}><T v="h2">{isVulc ? 'Tyre service completed' : job.service_type === 'mechanic' ? 'Repair completed' : 'Tow completed'}</T><T muted>{job.ref}</T></View>
         </Row>
         <TileRow>
-          <Tile tone="soft" icon="user" label="Operator" value={firstName(op?.name)} />
-          <Tile tone="soft" icon="navigation" label="Distance" value={km(job.distance_km)} />
+          <Tile tone="soft" icon="user" label={isVulc ? 'Vulcanizer' : job.service_type === 'mechanic' ? 'Mechanic' : 'Operator'} value={firstName(op?.name)} />
+          <Tile tone="soft" icon="navigation" label={isOnSite ? 'Service' : 'Distance'} value={isOnSite ? 'On-site' : km(job.distance_km)} />
           <Tile tone="soft" icon="₦" label="Paid" value={naira(job.final_price)} />
         </TileRow>
         {job.my_rating ? (
-          <T muted center>You rated this tow {job.my_rating} ★. Thank you!</T>
+          <T muted center>You rated this service {job.my_rating} ★. Thank you!</T>
         ) : (
           <View style={{ gap: 12 }}>
             <T v="h3" center>How was {firstName(op?.name)}?</T>
@@ -898,9 +935,9 @@ export function RequestLive({ params }) {
   } else {
     content = (
       <>
-        <T v="h2">{job.status === 'expired' ? 'No operator was chosen in time' : 'Request cancelled'}</T>
+        <T v="h2">{job.status === 'expired' ? `No ${roleWord} was chosen in time` : 'Request cancelled'}</T>
         <T muted>{job.status === 'expired' ? 'Try again. A slightly higher offer usually gets faster responses.' : job.cancel_reason || ''}</T>
-        <Btn title="Request again" onPress={() => nav.resetTo([['CustomerHome'], ['NewRequest', { pickup: { lat: job.pickup_lat, lng: job.pickup_lng, address: job.pickup_address } }]])} />
+        <Btn title="Request again" onPress={() => nav.resetTo([['CustomerHome'], ['NewRequest', { service: job.service_type || 'tow', vehicle: job.vehicle_type, pickup: { lat: job.pickup_lat, lng: job.pickup_lng, address: job.pickup_address } }]])} />
         <Btn title="Back to home" variant="soft" onPress={() => nav.reset('CustomerHome')} />
       </>
     );
@@ -911,7 +948,7 @@ export function RequestLive({ params }) {
       <TowMap markers={markers} route={route} camera={camera} />
       <View style={[styles.floatTop, { top: ins.top + 10 }]}>
         <RoundBtn name="arrow-left" label="Back" float onPress={() => (nav.canGoBack() ? nav.pop() : nav.reset('CustomerHome'))} />
-        <View style={[styles.refPill, styles.float]}><T v="label" numberOfLines={1}>{job.ref} · {STATUS[job.status]}</T></View>
+        <View style={[styles.refPill, styles.float]}><T v="label" numberOfLines={1}>{job.ref} · {statusLabel(job.status, job.service_type)}</T></View>
         <RoundBtn name="refresh-cw" label="Refresh" float onPress={load} />
       </View>
       <Sheet style={{ maxHeight: '70%' }}>
@@ -963,7 +1000,7 @@ export function History({ params }) {
   const tabs = isOp ? OPERATOR_TABS : CUSTOMER_TABS;
   useEffect(() => {
     const col = isOp ? 'operator_id' : 'customer_id';
-    supabase.from('tow_requests').select('id, ref, status, pickup_address, dropoff_address, final_price, offer_amount, created_at, vehicle_type')
+    supabase.from('tow_requests').select('id, ref, status, service_type, pickup_address, dropoff_address, final_price, offer_amount, created_at, vehicle_type')
       .eq(col, uid).order('created_at', { ascending: false }).limit(50)
       .then(({ data }) => setList(data || []), () => setList([]));
   }, [uid, isOp]);
@@ -973,27 +1010,30 @@ export function History({ params }) {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Screen scroll={false} padded={false}>
         <View style={{ paddingHorizontal: 18 }}>
-          <TopBar onBack={tab ? null : nav.pop} title={isOp ? 'My jobs' : 'My tows'} sub={`${list.length} ${list.length === 1 ? 'trip' : 'trips'}`} />
+          <TopBar onBack={tab ? null : nav.pop} title={isOp ? 'My jobs' : 'My requests'} sub={`${list.length} ${list.length === 1 ? 'request' : 'requests'}`} />
         </View>
         <FlatList
           data={list}
           keyExtractor={(x) => x.id}
           contentContainerStyle={{ paddingHorizontal: 18, gap: 10, paddingBottom: tab ? TAB_SPACE + 10 : 24, paddingTop: 6 }}
-          ListEmptyComponent={<Empty icon="clock" title="Nothing here yet" text={isOp ? 'Jobs you take appear here.' : 'Your tows appear here.'} />}
-          renderItem={({ item: j }) => (
-            <Card onPress={() => nav.push(isOp ? 'OperatorActive' : 'RequestLive', { id: j.id })} style={{ gap: 12 }}>
-              <Row>
-                <View style={styles.histIcon}><Icon name={VEHICLE_ICON[j.vehicle_type]} size={20} /></View>
-                <View style={{ flex: 1 }}>
-                  <T v="h3">{VEHICLE[j.vehicle_type]} · {j.ref}</T>
-                  <T v="small" muted>{new Date(j.created_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</T>
-                </View>
-                <T v="value">{naira(j.final_price || j.offer_amount)}</T>
-              </Row>
-              <T v="small" muted numberOfLines={1}>{j.pickup_address} → {j.dropoff_address}</T>
-              <Chip label={STATUS[j.status]} tone={j.status === 'completed' ? 'green' : ['cancelled', 'expired'].includes(j.status) ? 'fill' : 'accent'} />
-            </Card>
-          )}
+          ListEmptyComponent={<Empty icon="clock" title="Nothing here yet" text={isOp ? 'Jobs you take appear here.' : 'Your tow, mechanic and vulcanizer requests appear here.'} />}
+          renderItem={({ item: j }) => {
+            const onSite = isOnSiteService(j.service_type);
+            return (
+              <Card onPress={() => nav.push(isOp ? 'OperatorActive' : 'RequestLive', { id: j.id })} style={{ gap: 12 }}>
+                <Row>
+                  <View style={styles.histIcon}><Icon name={onSite ? SERVICE_ICON[j.service_type] : VEHICLE_ICON[j.vehicle_type]} size={20} /></View>
+                  <View style={{ flex: 1 }}>
+                    <T v="h3">{onSite ? SERVICE[j.service_type] : VEHICLE[j.vehicle_type]} · {j.ref}</T>
+                    <T v="small" muted>{new Date(j.created_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</T>
+                  </View>
+                  <T v="value">{naira(j.final_price || j.offer_amount)}</T>
+                </Row>
+                <T v="small" muted numberOfLines={1}>{onSite ? `On-site · ${j.pickup_address}` : `${j.pickup_address} → ${j.dropoff_address}`}</T>
+                <Chip label={statusLabel(j.status, j.service_type)} tone={j.status === 'completed' ? 'green' : ['cancelled', 'expired'].includes(j.status) ? 'fill' : 'accent'} />
+              </Card>
+            );
+          }}
         />
       </Screen>
       {tab ? <TabBar items={tabs} active="History" onChange={(k) => nav.reset(k, { tab: true })} /> : null}
