@@ -1,14 +1,9 @@
 name: Build Android APK
 
-# Runs on every change to the app, or manually from the Actions tab ("Run workflow").
+# Run manually from the Actions tab ("Run workflow") whenever you want GitHub to build an APK.
 # Produces Townaija-<number>.apk under Releases, ready to download on an Android phone.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: write
@@ -25,17 +20,6 @@ jobs:
       run:
         working-directory: app
     steps:
-      - name: Check secrets are set
-        working-directory: .
-        env:
-          URL: ${{ secrets.SUPABASE_URL }}
-          KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: |
-          if [ -z "$URL" ] || [ -z "$KEY" ]; then
-            echo "::error::Add SUPABASE_URL and SUPABASE_ANON_KEY under Settings → Secrets and variables → Actions."
-            exit 1
-          fi
-
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -54,9 +38,6 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Align native module versions with the Expo SDK
-        run: npx expo install --fix || true
-
       - name: Generate the Android project
         run: npx expo prebuild --platform android --clean --no-install
         env:
@@ -65,8 +46,6 @@ jobs:
       - name: Build release APK
         working-directory: app/android
         env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           NODE_ENV: production
         run: |
           echo "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m" >> gradle.properties
